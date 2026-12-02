@@ -23,6 +23,8 @@
         
         .hud { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f8fafc; font-size: 13px; font-weight: bold; border-bottom: 2px solid var(--primary); z-index: 10; color: var(--text); gap: 5px; }
         .hud span { color: var(--primary); }
+        .exit-half-btn { background: #f59e0b; color: #fff; border: none; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: bold; cursor: pointer; font-family: 'Cairo'; }
+        .exit-half-btn:hover { background: #d97706; }
         
         .bonus-float-msg { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #2e7d32; color: white; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: bold; pointer-events: none; opacity: 0; transition: 0.3s; z-index: 250; box-shadow: 0 0 10px rgba(46,125,50,0.4); }
         .bonus-float-msg.show { opacity: 1; transform: translateX(-50%) translateY(-5px); }
@@ -106,6 +108,7 @@
                     <li>⏱️ <b>سلسلة السرعة:</b> الإجابة السريعة بفارق أقل من <span id="ruleSpeedTime">١.٥</span> ثانية تمنحك نقاطاً ذهبية إضافية!</li>
                     <li>⛏️ <b>المحاولات:</b> لديك <span id="ruleLives" style="color:var(--primary); font-weight:bold;">--</span> محاولات خاطئة مسموحة.</li>
                     <li>🪙 <b>القطع الذهبية:</b> كل حجر تكسره يمنحك <span id="rulePoints" style="color:#2e7d32; font-weight:bold;">--</span> نقطة أساسية.</li>
+                    <li>🚪 <b>الخروج المبكر:</b> في حال الخروج قبل إكمال الحجارة يتم احتساب <b>نصف النقاط</b> فقط.</li>
                 </ul>
             </div>
             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
@@ -117,9 +120,10 @@
         <!-- شريط المعلومات HUD -->
         <div class="hud">
             <div>المستكشف: <span id="playerName">بطل</span> <button onclick="changePlayerQuick()" style="background:#ef5350; color:white; border:none; padding:2px 6px; border-radius:4px; font-size:11px; cursor:pointer; margin-right:4px; font-family:'Cairo';">تبديل 🔄</button></div>
-            <div>⛏️ القلوب: <span id="livesCount">--</span></div>
-            <div>🔥 السلسلة: <span id="streakCount">٠</span></div>
-            <div>🪙 النقاط: <span id="scoreVal">٠</span></div>
+            <div>⛏️ <span id="livesCount">--</span></div>
+            <div>🔥 <span id="streakCount">٠</span></div>
+            <div>🪙 <span id="scoreVal">٠</span></div>
+            <button class="exit-half-btn" type="button" onclick="exitEarlyWithHalfPoints()">خروج (نصف النقاط) 🚪</button>
         </div>
 
         <!-- ساحة اللعب -->
@@ -167,6 +171,10 @@
         }
 
         function changePlayerQuick() {
+            if (isGameInProgress && !hasSavedResult && score > 0) {
+                if (!confirm('سيتم احتساب نصف النقاط المكتسبة عند الخروج الآن. هل تريد المتابعة؟')) return;
+                saveEarlyExitBeacon();
+            }
             localStorage.removeItem('current_student');
             window.location.href = 'student.html';
         }
@@ -223,15 +231,12 @@
             bonusSpeedPoints: 50
         };
 
-        let gradeTablesConfig = { t1: 3, t2: 5, t3: 7, t4: 9, t5: 12, t6: 12 };
+        const defaultGradeTables = { 1: 3, 2: 5, 3: 7, 4: 10, 5: 12, 6: 12 };
 
         async function loadCloudSettings() {
             try {
                 const { data } = await supabaseClient.from('game_settings').select('value').eq('key', 'gold_mine_settings').single();
                 if (data && data.value) customSettings = { ...customSettings, ...data.value };
-
-                const { data: gradeData } = await supabaseClient.from('game_settings').select('value').eq('key', 'grade_tables_settings').single();
-                if (gradeData && gradeData.value) gradeTablesConfig = { ...gradeTablesConfig, ...gradeData.value };
             } catch (e) {}
 
             document.getElementById('ruleLives').textContent = toArabicNum(customSettings.maxLives);
@@ -246,7 +251,10 @@
         let lastAnswerTime = 0;
         let currentFactor1 = 1, currentFactor2 = 1;
         let correctCount = 0, wrongCount = 0, totalQuestions = 0;
-        let tableStatsMap = {}; // { [tableNum]: { correct: 0, wrong: 0 } }
+        let tableStatsMap = {};
+        let isLocked = false;
+        let isGameInProgress = false;
+        let hasSavedResult = false;
 
         function resetSessionTracking() {
             correctCount = 0;
@@ -276,17 +284,8 @@
         async function initGameSettings() {
             const cls = String(studentData.cls || '').trim();
             const firstDigitMatch = cls.match(/\d/);
-            const gradeNum = firstDigitMatch ? parseInt(firstDigitMatch[0]) : 5;
-
-            switch(gradeNum) {
-                case 1: maxTable = gradeTablesConfig.t1; break;
-                case 2: maxTable = gradeTablesConfig.t2; break;
-                case 3: maxTable = gradeTablesConfig.t3; break;
-                case 4: maxTable = gradeTablesConfig.t4; break;
-                case 5: maxTable = gradeTablesConfig.t5; break;
-                case 6: maxTable = gradeTablesConfig.t6; break;
-                default: maxTable = 12; break;
-            }
+            const gradeNum = firstDigitMatch ? parseInt(firstDigitMatch[0], 10) : 5;
+            maxTable = defaultGradeTables[gradeNum] || 12;
 
             try {
                 const { data: configData } = await supabaseClient
@@ -295,7 +294,7 @@
                     .eq('stage', gradeNum)
                     .single();
                 if (configData && configData.max_table) {
-                    maxTable = parseInt(configData.max_table);
+                    maxTable = parseInt(configData.max_table, 10);
                 }
             } catch (e) {}
             
@@ -314,6 +313,9 @@
 
         function startGameEngine() {
             score = 0; lives = customSettings.maxLives; currentRoom = 0; streak = 0;
+            isLocked = false;
+            isGameInProgress = true;
+            hasSavedResult = false;
             resetSessionTracking();
             lastAnswerTime = Date.now();
             updateHUD();
@@ -344,8 +346,9 @@
         }
 
         function generateNewPuzzle() {
-            let num1 = Math.floor(Math.random() * maxTable) + 1;
-            let num2 = Math.floor(Math.random() * 9) + 1;
+            const limit = Math.max(1, parseInt(maxTable, 10) || 12);
+            let num1 = Math.floor(Math.random() * limit) + 1;
+            let num2 = Math.floor(Math.random() * limit) + 1;
             currentFactor1 = num1;
             currentFactor2 = num2;
             let totalProduct = num1 * num2;
@@ -360,13 +363,8 @@
             } else if (qMode === 'product') {
                 isMissingFactor = false;
             } else {
-                let randType = Math.random();
-                if (randType > 0.33) {
-                    isMissingFactor = true;
-                    missingWhich = randType > 0.66 ? 1 : 2;
-                } else {
-                    isMissingFactor = false;
-                }
+                isMissingFactor = Math.random() > 0.5;
+                missingWhich = Math.random() > 0.5 ? 1 : 2;
             }
 
             if (isMissingFactor) {
@@ -402,15 +400,18 @@
                 btn.onclick = () => checkAnswer(opt, currentCorrectAnswer);
                 grid.appendChild(btn);
             });
+            lastAnswerTime = Date.now();
         }
 
         function checkAnswer(selectedOpt, correctVal) {
+            if (!isGameInProgress || isLocked) return;
             const now = Date.now();
             const timeDiff = (now - lastAnswerTime) / 1000;
             lastAnswerTime = now;
             totalQuestions++;
 
             if (selectedOpt === correctVal) {
+                isLocked = true;
                 correctCount++;
                 recordTableOutcome(currentFactor1, currentFactor2, true);
                 playSound('metal_clang');
@@ -423,7 +424,7 @@
                 let earnedPoints = customSettings.goldPerDoor;
                 
                 if (timeDiff <= parseFloat(customSettings.speedLimitTime || 1.5)) {
-                    earnedPoints += parseInt(customSettings.bonusSpeedPoints || 50);
+                    earnedPoints += parseInt(customSettings.bonusSpeedPoints || 50, 10);
                     showBonusMessage();
                 }
 
@@ -433,7 +434,8 @@
                     streak++;
                     currentRoom++;
                     updateHUD();
-                    if (currentRoom >= customSettings.totalRooms) endGame(true);
+                    isLocked = false;
+                    if (currentRoom >= customSettings.totalRooms) endGame(true, false);
                     else generateNewPuzzle();
                 }, 450);
             } else {
@@ -443,11 +445,14 @@
                 lives -= 1;
                 streak = 0;
                 updateHUD();
-                if (lives <= 0) setTimeout(() => endGame(false), 400);
+                if (lives <= 0) {
+                    isLocked = true;
+                    setTimeout(() => endGame(false, false), 400);
+                }
             }
         }
 
-        async function saveSessionAndTableStats() {
+        async function saveSessionAndTableStats(finalPoints) {
             const cprVal = String(studentData.cpr || studentData.id || studentData.name);
             const clsVal = String(studentData.cls || '');
             const nameVal = String(studentData.name || '');
@@ -463,15 +468,12 @@
                         correct_count: correctCount,
                         wrong_count: wrongCount,
                         total_questions: totalQuestions,
-                        score: score
+                        score: finalPoints
                     }])
                     .select('id')
                     .single();
 
-                if (sessErr) {
-                    console.error('خطأ في حفظ جلسة المنجم:', sessErr);
-                    return;
-                }
+                if (sessErr) return;
 
                 const sessionId = sessionRow ? sessionRow.id : null;
                 const statsRows = [];
@@ -492,30 +494,85 @@
                 }
 
                 if (statsRows.length > 0) {
-                    const { error: statsErr } = await supabaseClient
-                        .from('student_table_stats')
-                        .insert(statsRows);
-                    if (statsErr) {
-                        console.error('خطأ في حفظ إحصاءات الجداول:', statsErr);
-                    }
+                    await supabaseClient.from('student_table_stats').insert(statsRows);
                 }
-            } catch (e) {
-                console.error('خطأ أثناء حفظ بيانات الجلسة والأخطاء:', e);
-            }
+            } catch (e) {}
         }
 
-        async function endGame(isWin) {
+        async function exitEarlyWithHalfPoints() {
+            if (!isGameInProgress || hasSavedResult) {
+                window.location.href = 'index.html';
+                return;
+            }
+            if (!confirm('هل تريد الخروج قبل إكمال الحجارة؟ سيتم احتساب نصف النقاط المكتسبة فقط.')) return;
+            await endGame(false, true);
+            window.location.href = 'index.html';
+        }
+
+        function saveEarlyExitBeacon() {
+            if (!isGameInProgress || hasSavedResult || score <= 0 || !studentData) return;
+            hasSavedResult = true;
+            isGameInProgress = false;
+            const halfScore = Math.floor(score / 2);
+            const cprVal = String(studentData.cpr || studentData.id || studentData.name);
+            const headers = {
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${SUPABASE_KEY}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal'
+            };
+            fetch(`${SUPABASE_URL}/rest/v1/goldmine_scores`, {
+                method: 'POST',
+                headers,
+                keepalive: true,
+                body: JSON.stringify([{
+                    student_name: studentData.name,
+                    cls: studentData.cls,
+                    points: halfScore,
+                    weekly_points: halfScore
+                }])
+            }).catch(() => {});
+            fetch(`${SUPABASE_URL}/rest/v1/student_sessions`, {
+                method: 'POST',
+                headers,
+                keepalive: true,
+                body: JSON.stringify([{
+                    cpr: cprVal,
+                    student_name: studentData.name,
+                    cls: String(studentData.cls || ''),
+                    game_key: 'goldmine',
+                    correct_count: correctCount,
+                    wrong_count: wrongCount,
+                    total_questions: totalQuestions,
+                    score: halfScore
+                }])
+            }).catch(() => {});
+        }
+
+        window.addEventListener('pagehide', saveEarlyExitBeacon);
+
+        async function endGame(isWin, isEarlyExit = false) {
+            if (hasSavedResult) return;
+            hasSavedResult = true;
+            isGameInProgress = false;
+
+            const finalScore = isEarlyExit ? Math.floor(score / 2) : score;
+
             const modal = document.getElementById('gameOverModal');
             modal.classList.remove('hidden');
-            document.getElementById('gameOverTitle').textContent = isWin ? '🎉 مبروك! فزت بالتنقيب! ⚔️⚔️' : 'انتهت المحاولات! ⛏️';
-            document.getElementById('finalScoreText').textContent = `أحسنت يا ${studentData.name}! جمعت ${toArabicNum(score)} نقطة.`;
+            document.getElementById('gameOverTitle').textContent = isEarlyExit
+                ? '🚪 خروج مبكر من المنجم'
+                : (isWin ? '🎉 مبروك! فزت بالتنقيب! ⚔️⚔️' : 'انتهت المحاولات! ⛏️');
+            document.getElementById('finalScoreText').textContent = isEarlyExit
+                ? `خرجت مبكراً يا ${studentData.name}! تم احتساب نصف النقاط: ${toArabicNum(finalScore)} نقطة.`
+                : `أحسنت يا ${studentData.name}! جمعت ${toArabicNum(finalScore)} نقطة.`;
             document.getElementById('saveStatus').textContent = 'جاري حفظ النتيجة بالسحابة...';
 
             try {
                 await supabaseClient.from('goldmine_scores').insert([{
-                    student_name: studentData.name, cls: studentData.cls, points: score, weekly_points: score
+                    student_name: studentData.name, cls: studentData.cls, points: finalScore, weekly_points: finalScore
                 }]);
-                await saveSessionAndTableStats();
+                await saveSessionAndTableStats(finalScore);
                 document.getElementById('saveStatus').textContent = '✅ تم الحفظ بنجاح!';
                 loadLeaderboardInModal();
             } catch (err) {
