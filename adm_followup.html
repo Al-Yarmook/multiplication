@@ -370,6 +370,7 @@
 
             <div class="form-row" style="margin-bottom: 0; align-items: center;">
                 <div class="options-row">
+                    <label class="checkbox-label"><input type="checkbox" id="optOnlyActiveStudents" checked> فقط الطلبة المفعلين</label>
                     <label class="checkbox-label"><input type="checkbox" id="optShowTeacher" checked> إظهار اسم المعلم</label>
                     <label class="checkbox-label"><input type="checkbox" id="optShowDate" checked> إظهار تاريخ التصدير</label>
                 </div>
@@ -747,6 +748,78 @@
             return raw ? new Date(raw) : null;
         }
 
+        function getSessionErrorRate(s) {
+            const wrong = parseInt(s.wrong_count, 10) || 0;
+            const totalQ = parseInt(s.total_questions, 10) || ((parseInt(s.correct_count, 10) || 0) + wrong);
+            return totalQ > 0 ? (wrong / totalQ) * 100 : 0;
+        }
+
+        function buildChartSeriesByPeriod(sessions, period) {
+            if (!sessions || sessions.length === 0) {
+                return { labels: [], data: [], titleSuffix: '' };
+            }
+
+            if (period === 'day') {
+                return {
+                    labels: sessions.map((s, i) => `جلسة ${i + 1} (${s.game_key || ''})`),
+                    data: sessions.map(s => Math.round(getSessionErrorRate(s))),
+                    titleSuffix: 'الجلسات'
+                };
+            }
+
+            if (period === 'week') {
+                const dayBuckets = new Map();
+                sessions.forEach(s => {
+                    const dt = getRecordDate(s) || new Date();
+                    const y = dt.getFullYear();
+                    const m = String(dt.getMonth() + 1).padStart(2, '0');
+                    const d = String(dt.getDate()).padStart(2, '0');
+                    const dayKey = `${y}-${m}-${d}`;
+                    const labelStr = dt.toLocaleDateString('ar-BH', { weekday: 'short', month: 'numeric', day: 'numeric' });
+                    if (!dayBuckets.has(dayKey)) {
+                        dayBuckets.set(dayKey, { label: labelStr, sum: 0, count: 0 });
+                    }
+                    const b = dayBuckets.get(dayKey);
+                    b.sum += getSessionErrorRate(s);
+                    b.count += 1;
+                });
+
+                const sortedDays = Array.from(dayBuckets.entries())
+                    .sort((a, b) => a[0].localeCompare(b[0]))
+                    .slice(-7);
+
+                return {
+                    labels: sortedDays.map(([, b]) => b.label),
+                    data: sortedDays.map(([, b]) => Math.round(b.sum / b.count)),
+                    titleSuffix: 'متوسط اليوم (حتى 7 أيام)'
+                };
+            }
+
+            // شهري: متوسط كل أسبوع
+            const weekBuckets = new Map();
+            sessions.forEach(s => {
+                const dt = getRecordDate(s) || new Date();
+                const dayOfMonth = dt.getDate();
+                const weekNum = Math.min(5, Math.ceil(dayOfMonth / 7));
+                const weekKey = `W${weekNum}`;
+                if (!weekBuckets.has(weekKey)) {
+                    weekBuckets.set(weekKey, { label: `الأسبوع ${weekNum}`, sum: 0, count: 0 });
+                }
+                const b = weekBuckets.get(weekKey);
+                b.sum += getSessionErrorRate(s);
+                b.count += 1;
+            });
+
+            const sortedWeeks = Array.from(weekBuckets.entries())
+                .sort((a, b) => a[0].localeCompare(b[0]));
+
+            return {
+                labels: sortedWeeks.map(([, b]) => b.label),
+                data: sortedWeeks.map(([, b]) => Math.round(b.sum / b.count)),
+                titleSuffix: 'متوسط كل أسبوع'
+            };
+        }
+
         function matchesStudentRecord(row, cprStr, nameStr) {
             const rowCpr = row.cpr !== undefined && row.cpr !== null ? String(row.cpr).trim() : '';
             const rowName = row.student_name !== undefined && row.student_name !== null ? String(row.student_name).trim() : '';
@@ -795,6 +868,7 @@
 
             const period = document.getElementById('sessionPeriodSelect').value;
             const startDate = getPeriodStartDate(period);
+            const onlyActiveStudents = document.getElementById('optOnlyActiveStudents').checked;
             const showTeacher = document.getElementById('optShowTeacher').checked;
             const showDate = document.getElementById('optShowDate').checked;
             const searchTerm = (document.getElementById('studentSearchInput').value || '').trim().toLowerCase();
@@ -849,10 +923,7 @@
                 const periodLabel = period === 'day' ? 'يوم' : (period === 'month' ? 'شهر' : 'أسبوع');
                 const exportDateStr = new Date().toLocaleDateString('ar-BH');
 
-                let html = '';
-                const chartConfigs = [];
-
-                targetStudents.forEach((st, idx) => {
+                const preparedReports = targetStudents.map(st => {
                     const cprStr = String(st.cpr || '').trim();
                     const nameStr = String(st.name || '').trim();
                     const clsStr = String(st.cls || '').trim();
@@ -860,6 +931,8 @@
 
                     const stSessions = sessionsData.filter(s => matchesStudentRecord(s, cprStr, nameStr));
                     const stStats = statsData.filter(x => matchesStudentRecord(x, cprStr, nameStr));
+
+                    const isActive = stSessions.length > 0 || stStats.length > 0;
 
                     const tableErrorsMap = {};
                     for (let t = 1; t <= 12; t++) tableErrorsMap[t] = 0;
@@ -876,19 +949,34 @@
                         .sort((a, b) => b.errs - a.errs || a.tbl - b.tbl);
 
                     const weakTables = errorTablesOnly.filter(item => item.errs > weaknessThreshold);
+                    const chartSeries = buildChartSeriesByPeriod(stSessions, period);
 
+                    return {
+                        student: st,
+                        cprStr,
+                        nameStr,
+                        clsStr,
+                        teacherName,
+                        stSessions,
+                        isActive,
+                        errorTablesOnly,
+                        weakTables,
+                        chartSeries
+                    };
+                }).filter(item => !onlyActiveStudents || item.isActive);
+
+                if (preparedReports.length === 0) {
+                    container.innerHTML = `<p style="text-align:center; color:#64748b; padding:20px; font-weight:bold;">لا يوجد طلاب مفعلون خلال فترة (${periodLabel}) للاختيارات الحالية.</p>`;
+                    return;
+                }
+
+                let html = '';
+                const chartConfigs = [];
+
+                preparedReports.forEach((rep, idx) => {
+                    const { student: st, clsStr, teacherName, errorTablesOnly, weakTables, chartSeries } = rep;
                     const chartId = `studentChart_${idx}_${Date.now()}`;
-                    const sessionLabels = stSessions.map((s, i) => {
-                        const dt = getRecordDate(s);
-                        const dStr = dt ? dt.toLocaleDateString('ar-BH', { month: 'numeric', day: 'numeric' }) : `جلسة ${i + 1}`;
-                        return `${dStr} (${s.game_key || ''})`;
-                    });
-                    const sessionErrorRates = stSessions.map(s => {
-                        const wrong = parseInt(s.wrong_count, 10) || 0;
-                        const totalQ = parseInt(s.total_questions, 10) || ((parseInt(s.correct_count, 10) || 0) + wrong);
-                        return totalQ > 0 ? Math.round((wrong / totalQ) * 100) : 0;
-                    });
-                    chartConfigs.push({ chartId, labels: sessionLabels, data: sessionErrorRates });
+                    chartConfigs.push({ chartId, labels: chartSeries.labels, data: chartSeries.data });
 
                     html += `<div class="report-single-page">`;
                     html += buildHeaderHtml(`تقرير متابعة الطالب (${periodLabel})`);
@@ -943,8 +1031,8 @@
 
                     html += `
                         <div class="sub-box">
-                            <h3>3- الرسم البياني (نسبة الأخطاء في الجلسات %)</h3>
-                            ${stSessions.length > 0
+                            <h3>3- الرسم البياني — ${chartSeries.titleSuffix || 'نسبة الأخطاء (%)'}</h3>
+                            ${chartSeries.labels.length > 0
                                 ? `<div class="chart-wrap"><canvas id="${chartId}"></canvas></div>`
                                 : `<p style="text-align:center; color:#64748b; font-size:9pt; margin:14px 0;">لا توجد جلسات مسجلة خلال هذه المدة.</p>`
                             }
@@ -967,7 +1055,7 @@
                         data: {
                             labels: cfg.labels,
                             datasets: [{
-                                label: 'نسبة الأخطاء (%)',
+                                label: 'متوسط نسبة الأخطاء (%)',
                                 data: cfg.data,
                                 borderColor: '#d81b60',
                                 backgroundColor: 'rgba(216, 27, 96, 0.15)',
