@@ -15,7 +15,7 @@
             --card-bg: #ffffff;
             --text: #1e293b;
         }
-        * { box-sizing: border-box; }
+        *, *::before, *::after { box-sizing: border-box; }
         body { font-family: 'Cairo', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 20px; }
         .container { max-width: 1300px; margin: 0 auto; }
         header { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-top: 4px solid var(--primary); }
@@ -54,10 +54,8 @@
             <button class="btn btn-red" onclick="logout()">تسجيل الخروج 🚪</button>
         </header>
 
-        <!-- مكان ظهور شريط التنقل العلوي الموحد -->
         <div id="admin-nav-container"></div>
 
-        <!-- لوحة إضافة معلم / مشرف جديد (قابلة للطي) -->
         <div class="section-card">
             <div class="collapse-header" onclick="toggleCollapse()">
                 <h2>➕ إضافة معلم / مشرف جديد</h2>
@@ -101,7 +99,6 @@
             </div>
         </div>
 
-        <!-- 1. جدول بيانات المعلمين (staff) في الأعلى -->
         <div class="section-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
                 <h2 style="margin:0;">📋 جدول بيانات المعلمين والمشرفين (table: staff)</h2>
@@ -126,7 +123,6 @@
             </table>
         </div>
 
-        <!-- 2. جدول توزيع المعلمين على الصفوف (class_teachers) في الأسفل -->
         <div class="section-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
                 <h2 style="margin:0;">🏫 جدول توزيع المعلمين على الصفوف (table: class_teachers)</h2>
@@ -153,7 +149,6 @@
         إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
     </footer>
 
-    <!-- استدعاء ملف القائمة الموحدة -->
     <script src="navbar.js"></script>
 
     <script>
@@ -165,6 +160,13 @@
         document.addEventListener('DOMContentLoaded', () => {
             loadAllData();
         });
+
+        function normalizeRoleValue(roleVal) {
+            const r = String(roleVal || '').trim().toLowerCase();
+            if (r === 'admin' || r === 'مدير' || r === 'administrator') return 'Admin';
+            if (r === 'supervisor' || r === 'مشرف') return 'Supervisor';
+            return 'Teacher';
+        }
 
         function toggleCollapse() {
             const content = document.getElementById('collapseContent');
@@ -180,11 +182,9 @@
 
         async function loadAllData() {
             try {
-                // 1. جلب حسابات المعلمين من جدول staff
                 const staffRes = await supabaseClient.from('staff').select('*');
                 allStaffList = staffRes.data || [];
 
-                // 2. جلب الفرق من جدول الطلاب
                 const studentsRes = await supabaseClient.from('students').select('cls');
                 let sectionsMap = {};
                 if (studentsRes.data) {
@@ -198,7 +198,6 @@
                     sortedSections = ['3ب1', '3ب2', '4ب1', '4ب2', '5ب1', '5ب2', '6ب1', '6ب2'];
                 }
 
-                // 3. جلب التعيينات حصرياً من الجدول المنفصل class_teachers في السحابة
                 const assignmentsRes = await supabaseClient.from('class_teachers').select('*');
                 let assignedMap = {};
                 if (assignmentsRes.data) {
@@ -207,7 +206,6 @@
                     });
                 }
 
-                // تعبئة جدول بيانات المعلمين (staff) في الأعلى
                 const staffTbody = document.querySelector('#staffTable tbody');
                 staffTbody.innerHTML = '';
                 if (allStaffList.length === 0) {
@@ -215,17 +213,18 @@
                 } else {
                     allStaffList.forEach(st => {
                         let staffId = st.id || st.cpr;
+                        let normRole = normalizeRoleValue(st.role);
                         staffTbody.innerHTML += `
-                            <tr data-staff-id="${staffId}">
+                            <tr data-staff-id="${st.id || ''}" data-staff-cpr="${st.cpr || ''}">
                                 <td><input type="text" class="edit-name" value="${st.name || ''}" style="width:100%;"></td>
                                 <td><input type="text" class="edit-username" value="${st.username || ''}" style="width:100%;"></td>
                                 <td><input type="text" class="edit-cpr" value="${st.cpr || ''}" style="width:100%;"></td>
                                 <td><input type="email" class="edit-email" value="${st.email || ''}" style="width:100%;"></td>
                                 <td>
                                     <select class="edit-role" style="width:100%;">
-                                        <option value="Teacher" ${st.role === 'Teacher' ? 'selected' : ''}>معلم</option>
-                                        <option value="Supervisor" ${st.role === 'Supervisor' ? 'selected' : ''}>مشرف</option>
-                                        <option value="Admin" ${st.role === 'Admin' ? 'selected' : ''}>مدير</option>
+                                        <option value="Teacher" ${normRole === 'Teacher' ? 'selected' : ''}>معلم</option>
+                                        <option value="Supervisor" ${normRole === 'Supervisor' ? 'selected' : ''}>مشرف</option>
+                                        <option value="Admin" ${normRole === 'Admin' ? 'selected' : ''}>مدير</option>
                                     </select>
                                 </td>
                                 <td>
@@ -237,7 +236,6 @@
                     });
                 }
 
-                // تعبئة جدول توزيع المعلمين على الصفوف في الأسفل
                 const classTbody = document.querySelector('#classTeachersTable tbody');
                 classTbody.innerHTML = '';
                 sortedSections.forEach(sec => {
@@ -247,7 +245,8 @@
                     let optionsHtml = `<option value="">-- اختر المعلم --</option>`;
                     allStaffList.forEach(st => {
                         let selected = (st.name === currentTeacher) ? 'selected' : '';
-                        optionsHtml += `<option value="${st.name}" ${selected}>${st.name} (${st.role || 'Teacher'})</option>`;
+                        let roleLabel = normalizeRoleValue(st.role);
+                        optionsHtml += `<option value="${st.name}" ${selected}>${st.name} (${roleLabel})</option>`;
                     });
 
                     classTbody.innerHTML += `
@@ -268,25 +267,72 @@
             }
         }
 
-        // حفظ تعديلات بيانات المعلمين المباشرة في جدول staff
+        async function updateSingleStaffRow(rowId, rowCpr, payload) {
+            if (rowId) {
+                const { data, error } = await supabaseClient
+                    .from('staff')
+                    .update(payload)
+                    .eq('id', rowId)
+                    .select();
+                if (!error && data && data.length > 0) return { ok: true, updated: data[0] };
+                if (error && !rowCpr) return { ok: false, message: error.message };
+            }
+
+            if (rowCpr) {
+                const { data, error } = await supabaseClient
+                    .from('staff')
+                    .update(payload)
+                    .eq('cpr', rowCpr)
+                    .select();
+                if (!error && data && data.length > 0) return { ok: true, updated: data[0] };
+                if (error) return { ok: false, message: error.message };
+            }
+
+            return { ok: false, message: 'لم يتم العثور على السجل أو لم يُسمح بالتحديث في قاعدة البيانات.' };
+        }
+
         async function saveStaffEditsInCloud() {
             try {
                 const staffRows = document.querySelectorAll('#staffTable tbody tr');
-                for (let row of staffRows) {
-                    let id = row.getAttribute('data-staff-id');
-                    let name = row.querySelector('.edit-name').value.trim();
-                    let username = row.querySelector('.edit-username').value.trim();
-                    let cpr = row.querySelector('.edit-cpr').value.trim();
-                    let email = row.querySelector('.edit-email').value.trim();
-                    let role = row.querySelector('.edit-role').value;
+                let failedMessages = [];
 
-                    if (id && name) {
-                        await supabaseClient.from('staff').update({ name, username, cpr, email, role }).eq('id', id);
+                for (let row of staffRows) {
+                    const rowId = (row.getAttribute('data-staff-id') || '').trim();
+                    const rowCpr = (row.getAttribute('data-staff-cpr') || '').trim();
+                    const nameInput = row.querySelector('.edit-name');
+                    if (!nameInput) continue;
+
+                    const name = nameInput.value.trim();
+                    const username = row.querySelector('.edit-username').value.trim();
+                    const cpr = row.querySelector('.edit-cpr').value.trim();
+                    const email = row.querySelector('.edit-email').value.trim();
+                    const role = normalizeRoleValue(row.querySelector('.edit-role').value);
+
+                    if (!name) continue;
+
+                    const payload = { name, username, cpr, email, role };
+                    const res = await updateSingleStaffRow(rowId, rowCpr, payload);
+
+                    if (!res.ok) {
+                        failedMessages.push(`${name}: ${res.message}`);
+                    } else if (
+                        currentUser &&
+                        ((rowId && String(currentUser.id) === rowId) ||
+                         (rowCpr && String(currentUser.cpr) === rowCpr) ||
+                         (currentUser.username && currentUser.username === username))
+                    ) {
+                        currentUser = { ...currentUser, ...payload };
+                        localStorage.setItem('current_staff_user', JSON.stringify(currentUser));
                     }
                 }
 
-                alert('✅ تم حفظ تعديلات بيانات المعلمين في جدول staff بنجاح!');
-                loadAllData();
+                await loadAllData();
+
+                if (failedMessages.length > 0) {
+                    alert('⚠️ لم يتم تحديث بعض السجلات:\n' + failedMessages.join('\n'));
+                } else {
+                    alert('✅ تم حفظ ومزامنة تعديلات بيانات المعلمين والأدوار بنجاح!');
+                }
 
             } catch (err) {
                 console.error("Save Staff Error:", err);
@@ -294,7 +340,6 @@
             }
         }
 
-        // حفظ توزيع المعلمين على الصفوف في الجدول المنفصل class_teachers بالسحابة
         async function saveClassAssignmentsInCloud() {
             try {
                 const classRows = document.querySelectorAll('#classTeachersTable tbody tr');
@@ -304,7 +349,11 @@
                     let cls = row.getAttribute('data-class');
                     let teacherName = row.querySelector('.teacher-select').value;
                     if (cls) {
-                        await supabaseClient.from('class_teachers').upsert({ cls: cls, teacher_name: teacherName }, { onConflict: 'cls' });
+                        const { error } = await supabaseClient
+                            .from('class_teachers')
+                            .upsert({ cls: cls, teacher_name: teacherName }, { onConflict: 'cls' });
+                        if (error) throw error;
+
                         if (teacherName) {
                             if (!teacherClassesMap[teacherName]) teacherClassesMap[teacherName] = [];
                             teacherClassesMap[teacherName].push(cls);
@@ -312,14 +361,13 @@
                     }
                 }
 
-                // تحديث حقل classes في جدول staff كمرجع إضافي متزامن
                 for (let teacherObj of allStaffList) {
                     let assignedClasses = teacherClassesMap[teacherObj.name] || [];
-                    await supabaseClient.from('staff').update({ classes: assignedClasses.join(', ') }).eq('id', teacherObj.id || teacherObj.cpr);
+                    await updateSingleStaffRow(teacherObj.id, teacherObj.cpr, { classes: assignedClasses.join(', ') });
                 }
 
                 alert('✅ تم حفظ وتحديث جدول توزيع الصفوف (class_teachers) بنجاح في السحابة!');
-                loadAllData();
+                await loadAllData();
 
             } catch (err) {
                 console.error("Save Classes Error:", err);
@@ -327,14 +375,13 @@
             }
         }
 
-        // إضافة معلم جديد
         async function addNewStaff() {
             const name = document.getElementById('newName').value.trim();
             const username = document.getElementById('newUsername').value.trim();
             const cpr = document.getElementById('newCpr').value.trim();
             const email = document.getElementById('newEmail').value.trim();
             const password = document.getElementById('newPassword').value.trim();
-            const role = document.getElementById('newRole').value;
+            const role = normalizeRoleValue(document.getElementById('newRole').value);
 
             if (!name || !username || !password) {
                 alert('الرجاء إدخال الاسم، اسم المستخدم، وكلمة المرور!');
@@ -351,11 +398,10 @@
                 document.getElementById('newCpr').value = '';
                 document.getElementById('newEmail').value = '';
                 document.getElementById('newPassword').value = '';
-                loadAllData();
+                await loadAllData();
             }
         }
 
-        // تغيير كلمة المرور لمعلم محدد
         async function changeStaffPassword(staffId, staffName) {
             let newPass = prompt(`أدخل كلمة المرور الجديدة للمعلم (${staffName}):`);
             if (newPass === null) return;
@@ -365,9 +411,10 @@
                 return;
             }
 
-            const { error } = await supabaseClient.from('staff').update({ password: newPass }).eq('id', staffId);
-            if (error) {
-                await supabaseClient.from('staff').update({ password: newPass }).eq('cpr', staffId);
+            const res = await updateSingleStaffRow(staffId, staffId, { password: newPass });
+            if (!res.ok) {
+                alert('⚠️ تعذر تحديث كلمة المرور: ' + res.message);
+                return;
             }
             alert(`✅ تم تحديث كلمة مرور المعلم (${staffName}) بنجاح!`);
         }
@@ -379,7 +426,7 @@
                 await supabaseClient.from('staff').delete().eq('cpr', id);
             }
             alert('✅ تم الحذف بنجاح!');
-            loadAllData();
+            await loadAllData();
         }
 
         function logout() {
