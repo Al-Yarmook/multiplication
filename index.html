@@ -326,7 +326,6 @@
         </div>
 
         <div id="studentDashboard" class="student-dashboard-section hidden">
-            <!-- ملخص نقاط الطالب العام ونقاط الأسبوع الجاري -->
             <div class="points-summary-box">
                 <div class="points-stat-card">
                     <div class="points-stat-label">⭐ مجموع نقاطك العام (جميع الألعاب)</div>
@@ -438,9 +437,9 @@
         let studentData = null;
         try { studentData = JSON.parse(localStorage.getItem('current_student')); } catch (e) { studentData = null; }
 
-        let verifiedCpr = null;
+        let verifiedCpr = (studentData && studentData.cpr) ? String(studentData.cpr).trim() : null;
         let studentReportChart = null;
-        let weekConfigCache = { startDay: 5, endDay: 4 }; // الجمعة إلى الخميس افتراضياً
+        let weekConfigCache = { startDay: 5, endDay: 4 };
         let reportSettingsCache = {
             logo: '',
             headerRight: 'مملكة البحرين\nوزارة التربية والتعليم\nمدرسة اليرموك الابتدائية للبنين',
@@ -448,20 +447,38 @@
             weaknessThreshold: 5
         };
 
-        async function loadWeekConfig() {
+        function normalizeArabicText(val) {
+            return String(val || '')
+                .replace(/[أإآا]/g, 'ا')
+                .replace(/ى/g, 'ي')
+                .replace(/ة/g, 'ه')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .toLowerCase();
+        }
+
+        async function loadGlobalSettingsSafely() {
             try {
-                const { data } = await supabaseClient
+                const { data, error } = await supabaseClient
                     .from('settings')
-                    .select('week_start_day, week_end_day')
+                    .select('*')
                     .eq('key', 'global_report_settings')
                     .limit(1);
-                if (data && data.length > 0) {
-                    if (data[0].week_start_day !== undefined && data[0].week_start_day !== null) {
-                        weekConfigCache.startDay = parseInt(data[0].week_start_day, 10);
-                    }
-                    if (data[0].week_end_day !== undefined && data[0].week_end_day !== null) {
-                        weekConfigCache.endDay = parseInt(data[0].week_end_day, 10);
-                    }
+
+                if (error || !data || data.length === 0) return;
+                const s = data[0];
+
+                if (s.week_start_day !== undefined && s.week_start_day !== null && !isNaN(parseInt(s.week_start_day, 10))) {
+                    weekConfigCache.startDay = parseInt(s.week_start_day, 10);
+                }
+                if (s.week_end_day !== undefined && s.week_end_day !== null && !isNaN(parseInt(s.week_end_day, 10))) {
+                    weekConfigCache.endDay = parseInt(s.week_end_day, 10);
+                }
+                if (s.logo) reportSettingsCache.logo = s.logo;
+                if (s.header_right) reportSettingsCache.headerRight = s.header_right;
+                if (s.header_left) reportSettingsCache.headerLeft = s.header_left;
+                if (s.weakness_error_threshold !== undefined && s.weakness_error_threshold !== null && !isNaN(parseInt(s.weakness_error_threshold, 10))) {
+                    reportSettingsCache.weaknessThreshold = parseInt(s.weakness_error_threshold, 10);
                 }
             } catch (e) {}
         }
@@ -480,6 +497,44 @@
             return { start, end };
         }
 
+        async function safeSelectAll(tableName) {
+            try {
+                const { data, error } = await supabaseClient.from(tableName).select('*');
+                if (error) return [];
+                return data || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function extractPoints(item) {
+            const val = item.points ?? item.score ?? item.total_points ?? 0;
+            const num = Number(val);
+            return isNaN(num) ? 0 : num;
+        }
+
+        function extractDate(item) {
+            const raw = item.created_at ?? item.played_at ?? item.recorded_at ?? item.updated_at ?? null;
+            if (!raw) return null;
+            const dt = new Date(raw);
+            return isNaN(dt.getTime()) ? null : dt;
+        }
+
+        function isSameStudent(item, targetName, targetClass, targetCpr) {
+            const itemCpr = item.cpr ? String(item.cpr).trim() : '';
+            if (targetCpr && itemCpr && itemCpr === String(targetCpr).trim()) {
+                return true;
+            }
+            const itemName = normalizeArabicText(item.student_name || item.name);
+            const normTargetName = normalizeArabicText(targetName);
+            if (!itemName || itemName !== normTargetName) return false;
+
+            const itemCls = normalizeArabicText(item.cls || item.class || '');
+            const normTargetCls = normalizeArabicText(targetClass);
+            if (!normTargetCls || !itemCls) return true;
+            return itemCls === normTargetCls;
+        }
+
         if (studentData && studentData.name) {
             document.getElementById('displayName').textContent = studentData.name;
             document.getElementById('displayClass').textContent = studentData.cls || 'غير مصنف';
@@ -489,7 +544,7 @@
             document.getElementById('headerSubtext').textContent = 'جاهز للتحدي والمنافسة؟ استعرض نقاطك وأوسمتك وملصقات إنجازاتك واختار لعبتك المفضلة!';
 
             (async () => {
-                await loadWeekConfig();
+                await loadGlobalSettingsSafely();
                 await loadStudentPointsAndRanks(studentData.name, studentData.cls || 'غير مصنف');
                 await checkAndDisplayStudentBadges(studentData.name, studentData.cls || 'غير مصنف');
             })();
@@ -497,18 +552,18 @@
 
         async function loadStudentPointsAndRanks(currentName, currentClass) {
             try {
-                const [rocket, mine, mountain, snake] = await Promise.all([
-                    supabaseClient.from('rocket_scores').select('student_name, cls, points, created_at'),
-                    supabaseClient.from('goldmine_scores').select('student_name, cls, points, created_at'),
-                    supabaseClient.from('mountain_scores').select('student_name, cls, points, created_at'),
-                    supabaseClient.from('snake_scores').select('student_name, cls, points, created_at')
+                const [rocketRows, mineRows, mountainRows, snakeRows] = await Promise.all([
+                    safeSelectAll('rocket_scores'),
+                    safeSelectAll('goldmine_scores'),
+                    safeSelectAll('mountain_scores'),
+                    safeSelectAll('snake_scores')
                 ]);
 
-                let allRecords = [
-                    ...(rocket.data || []),
-                    ...(mine.data || []),
-                    ...(mountain.data || []),
-                    ...(snake.data || [])
+                const allRecords = [
+                    ...rocketRows,
+                    ...mineRows,
+                    ...mountainRows,
+                    ...snakeRows
                 ];
 
                 const { start: wkStart, end: wkEnd } = getCurrentConfiguredWeekRange();
@@ -516,28 +571,29 @@
                 const rangeLabelEl = document.getElementById('studentWeekRangeLabel');
                 if (rangeLabelEl) rangeLabelEl.textContent = `من ${fmt(wkStart)} إلى ${fmt(wkEnd)}`;
 
+                const targetCpr = verifiedCpr || (studentData && studentData.cpr ? String(studentData.cpr).trim() : '');
+
                 let studentAllTimeSum = 0;
                 let studentWeeklySum = 0;
-                let studentBestPointsMap = {};
+                let studentTotalsMap = {};
 
                 allRecords.forEach(item => {
-                    const name = String(item.student_name || '').trim();
-                    const cls = String(item.cls || 'غير مصنف').trim();
-                    const pts = Number(item.points) || 0;
-                    if (pts <= 0) return;
+                    const nameRaw = String(item.student_name || item.name || '').trim();
+                    const clsRaw = String(item.cls || item.class || 'غير مصنف').trim();
+                    const pts = extractPoints(item);
+                    if (!nameRaw || pts <= 0) return;
 
-                    const key = name + '_' + cls;
-                    if (!studentBestPointsMap[key] || pts > studentBestPointsMap[key].points) {
-                        studentBestPointsMap[key] = { name, cls, points: pts };
+                    const key = normalizeArabicText(nameRaw) + '_' + normalizeArabicText(clsRaw);
+                    if (!studentTotalsMap[key]) {
+                        studentTotalsMap[key] = { name: nameRaw, cls: clsRaw, points: 0 };
                     }
+                    studentTotalsMap[key].points += pts;
 
-                    if (name === String(currentName).trim() && cls === String(currentClass).trim()) {
+                    if (isSameStudent(item, currentName, currentClass, targetCpr)) {
                         studentAllTimeSum += pts;
-                        if (item.created_at) {
-                            const dt = new Date(item.created_at);
-                            if (dt >= wkStart && dt <= wkEnd) {
-                                studentWeeklySum += pts;
-                            }
+                        const dt = extractDate(item);
+                        if (!dt || (dt >= wkStart && dt <= wkEnd)) {
+                            studentWeeklySum += pts;
                         }
                     }
                 });
@@ -545,18 +601,20 @@
                 document.getElementById('studentTotalPointsText').textContent = `${toArabicNum(studentAllTimeSum)} نقطة`;
                 document.getElementById('studentWeeklyPointsText').textContent = `${toArabicNum(studentWeeklySum)} نقطة`;
 
-                let leaderboardArray = Object.values(studentBestPointsMap).sort((a, b) => b.points - a.points);
+                const normCurrentName = normalizeArabicText(currentName);
+                const normCurrentClass = normalizeArabicText(currentClass);
+                let leaderboardArray = Object.values(studentTotalsMap).sort((a, b) => b.points - a.points);
 
-                let sectionStudents = leaderboardArray.filter(s => s.cls === currentClass);
-                let sectionRank = sectionStudents.findIndex(s => s.name === currentName);
+                let sectionStudents = leaderboardArray.filter(s => normalizeArabicText(s.cls) === normCurrentClass);
+                let sectionRank = sectionStudents.findIndex(s => normalizeArabicText(s.name) === normCurrentName);
                 let sectionRankText = sectionRank !== -1 ? `المركز ${toArabicNum(sectionRank + 1)} 🎖️` : 'لم يسجل بعد';
 
-                let currentGradePrefix = String(currentClass).trim().charAt(0);
-                let gradeStudents = leaderboardArray.filter(s => String(s.cls).trim().charAt(0) === currentGradePrefix);
-                let gradeRank = gradeStudents.findIndex(s => s.name === currentName && s.cls === currentClass);
+                let currentGradePrefix = normCurrentClass.charAt(0);
+                let gradeStudents = leaderboardArray.filter(s => normalizeArabicText(s.cls).charAt(0) === currentGradePrefix);
+                let gradeRank = gradeStudents.findIndex(s => normalizeArabicText(s.name) === normCurrentName && normalizeArabicText(s.cls) === normCurrentClass);
                 let classRankText = gradeRank !== -1 ? `المركز ${toArabicNum(gradeRank + 1)} ⭐️` : 'لم يسجل بعد';
 
-                let schoolRank = leaderboardArray.findIndex(s => s.name === currentName && s.cls === currentClass);
+                let schoolRank = leaderboardArray.findIndex(s => normalizeArabicText(s.name) === normCurrentName && normalizeArabicText(s.cls) === normCurrentClass);
                 let schoolRankText = schoolRank !== -1 ? `المركز ${toArabicNum(schoolRank + 1)} 🥇` : 'لم يسجل بعد';
 
                 document.getElementById('sectionRankText').textContent = sectionRankText;
@@ -606,24 +664,14 @@
             try {
                 const { data: rows, error } = await supabaseClient
                     .from('students')
-                    .select('cpr, name, cls')
-                    .eq('name', studentData.name)
-                    .eq('cls', studentData.cls || '');
+                    .select('*')
+                    .eq('name', studentData.name);
 
                 if (error) throw error;
 
                 let matched = null;
                 if (rows && rows.length > 0) {
                     matched = rows.find(r => String(r.cpr || '').trim() === inputVal);
-                }
-
-                if (!matched) {
-                    const { data: byName } = await supabaseClient
-                        .from('students')
-                        .select('cpr, name, cls')
-                        .eq('name', studentData.name)
-                        .eq('cpr', inputVal);
-                    if (byName && byName.length > 0) matched = byName[0];
                 }
 
                 if (!matched) {
@@ -636,31 +684,12 @@
                 localStorage.setItem('current_student', JSON.stringify(studentData));
 
                 closeCprModal();
-                await loadReportSettings();
+                await loadGlobalSettingsSafely();
                 await renderVerifiedStudentReport();
             } catch (e) {
                 console.error(e);
                 errEl.textContent = '⚠️ تعذر التحقق حالياً، حاول مرة أخرى.';
             }
-        }
-
-        async function loadReportSettings() {
-            try {
-                const { data } = await supabaseClient
-                    .from('settings')
-                    .select('*')
-                    .eq('key', 'global_report_settings')
-                    .limit(1);
-                if (data && data.length > 0) {
-                    const s = data[0];
-                    reportSettingsCache.logo = s.logo || '';
-                    if (s.header_right) reportSettingsCache.headerRight = s.header_right;
-                    if (s.header_left) reportSettingsCache.headerLeft = s.header_left;
-                    if (s.weakness_error_threshold !== undefined && s.weakness_error_threshold !== null) {
-                        reportSettingsCache.weaknessThreshold = parseInt(s.weakness_error_threshold, 10) || 5;
-                    }
-                }
-            } catch (e) {}
         }
 
         function getPeriodStartDate(period) {
@@ -677,15 +706,10 @@
             return start;
         }
 
-        function getRecordDate(row) {
-            const raw = row.created_at || row.played_at || row.recorded_at;
-            return raw ? new Date(raw) : null;
-        }
-
         function matchesCurrentStudent(row) {
             const cprVal = row.cpr !== undefined && row.cpr !== null ? String(row.cpr).trim() : '';
-            const nameVal = row.student_name !== undefined && row.student_name !== null ? String(row.student_name).trim() : '';
-            const targetName = String(studentData.name || '').trim();
+            const nameVal = normalizeArabicText(row.student_name || row.name || '');
+            const targetName = normalizeArabicText(studentData.name || '');
             return (verifiedCpr && cprVal === verifiedCpr) || (targetName && cprVal === targetName) || (targetName && nameVal === targetName);
         }
 
@@ -710,33 +734,30 @@
                 const startDate = getPeriodStartDate(period);
                 const periodLabel = period === 'day' ? 'يوم' : (period === 'month' ? 'شهر' : 'أسبوع');
                 const exportDateStr = new Date().toLocaleDateString('ar-BH');
-                const stName = String(studentData.name || '').trim();
-                const lookupKeys = Array.from(new Set([verifiedCpr, stName].filter(Boolean)));
 
-                const [sessionsRes, statsRes, teacherRes] = await Promise.all([
-                    supabaseClient.from('student_sessions').select('*').in('cpr', lookupKeys),
-                    supabaseClient.from('student_table_stats').select('*').in('cpr', lookupKeys),
-                    supabaseClient.from('class_teachers').select('teacher_name').eq('cls', studentData.cls || '').limit(1)
+                const [allSessions, allStats, allTeachers] = await Promise.all([
+                    safeSelectAll('student_sessions'),
+                    safeSelectAll('student_table_stats'),
+                    safeSelectAll('class_teachers')
                 ]);
 
-                const stSessions = (sessionsRes.data || [])
+                const stSessions = allSessions
                     .filter(s => matchesCurrentStudent(s))
                     .filter(s => {
-                        const dt = getRecordDate(s);
+                        const dt = extractDate(s);
                         return !dt || dt >= startDate;
                     })
-                    .sort((a, b) => (getRecordDate(a)?.getTime() || 0) - (getRecordDate(b)?.getTime() || 0));
+                    .sort((a, b) => (extractDate(a)?.getTime() || 0) - (extractDate(b)?.getTime() || 0));
 
-                const stStats = (statsRes.data || [])
+                const stStats = allStats
                     .filter(r => matchesCurrentStudent(r))
                     .filter(r => {
-                        const dt = getRecordDate(r);
+                        const dt = extractDate(r);
                         return !dt || dt >= startDate;
                     });
 
-                const teacherName = (teacherRes.data && teacherRes.data[0] && teacherRes.data[0].teacher_name)
-                    ? teacherRes.data[0].teacher_name
-                    : 'غير مسند';
+                const teacherMatch = allTeachers.find(t => normalizeArabicText(t.cls) === normalizeArabicText(studentData.cls || ''));
+                const teacherName = (teacherMatch && teacherMatch.teacher_name) ? teacherMatch.teacher_name : 'غير مسند';
 
                 const tableErrorsMap = {};
                 for (let t = 1; t <= 12; t++) tableErrorsMap[t] = 0;
@@ -757,7 +778,7 @@
 
                 const chartId = 'studentSelfReportChart_' + Date.now();
                 const sessionLabels = stSessions.map((s, i) => {
-                    const dt = getRecordDate(s);
+                    const dt = extractDate(s);
                     const dStr = dt ? dt.toLocaleDateString('ar-BH', { month: 'numeric', day: 'numeric' }) : `جلسة ${i + 1}`;
                     return `${dStr} (${s.game_key || ''})`;
                 });
@@ -878,39 +899,42 @@
         async function checkAndDisplayStudentBadges(currentStudentName, currentStudentClass) {
             const container = document.getElementById('studentBadgesContainer');
             try {
-                const [rocket, mine, mountain, snake, cloudBadges] = await Promise.all([
-                    supabaseClient.from('rocket_scores').select('*'),
-                    supabaseClient.from('goldmine_scores').select('*'),
-                    supabaseClient.from('mountain_scores').select('*'),
-                    supabaseClient.from('snake_scores').select('*'),
-                    supabaseClient.from('student_badges').select('*').eq('student_name', currentStudentName)
+                const [rocketRows, mineRows, mountainRows, snakeRows, allBadgesRows] = await Promise.all([
+                    safeSelectAll('rocket_scores'),
+                    safeSelectAll('goldmine_scores'),
+                    safeSelectAll('mountain_scores'),
+                    safeSelectAll('snake_scores'),
+                    safeSelectAll('student_badges')
                 ]);
 
-                let allRecords = [
-                    ...(rocket.data || []),
-                    ...(mine.data || []),
-                    ...(mountain.data || []),
-                    ...(snake.data || [])
+                const allRecords = [
+                    ...rocketRows,
+                    ...mineRows,
+                    ...mountainRows,
+                    ...snakeRows
                 ];
 
+                const targetCpr = verifiedCpr || (studentData && studentData.cpr ? String(studentData.cpr).trim() : '');
                 let studentTotalPoints = 0;
                 allRecords.forEach(item => {
-                    if (item.student_name === currentStudentName && (item.cls || 'غير مصنف') === currentStudentClass) {
-                        studentTotalPoints = Math.max(studentTotalPoints, item.points || 0);
+                    if (isSameStudent(item, currentStudentName, currentStudentClass, targetCpr)) {
+                        studentTotalPoints += extractPoints(item);
                     }
                 });
 
+                const studentCloudBadges = allBadgesRows.filter(cb =>
+                    normalizeArabicText(cb.student_name || cb.name) === normalizeArabicText(currentStudentName)
+                );
+
                 let earnedBadgesMap = {};
 
-                if (cloudBadges.data && cloudBadges.data.length > 0) {
-                    cloudBadges.data.forEach(cb => {
-                        let key = "cloud_" + cb.badge_name;
-                        if (!earnedBadgesMap[key]) {
-                            earnedBadgesMap[key] = { name: cb.badge_name, icon: "🎖️", count: 0, scope: "وسام تكريمي خاص", desc: "وسام مخصص من المعلم" };
-                        }
-                        earnedBadgesMap[key].count += 1;
-                    });
-                }
+                studentCloudBadges.forEach(cb => {
+                    let key = "cloud_" + cb.badge_name;
+                    if (!earnedBadgesMap[key]) {
+                        earnedBadgesMap[key] = { name: cb.badge_name, icon: "🎖️", count: 0, scope: "وسام تكريمي خاص", desc: "وسام مخصص من المعلم" };
+                    }
+                    earnedBadgesMap[key].count += 1;
+                });
 
                 if (studentTotalPoints >= 1000) earnedBadgesMap["pts_1000"] = { name: "وسام 1,000 نقطة", icon: "🥉", count: 1, scope: "تجاوز 1000 نقطة", desc: "تجاوز 1000 نقطة" };
                 if (studentTotalPoints >= 3000) earnedBadgesMap["pts_3000"] = { name: "وسام 3,000 نقطة", icon: "🥈", count: 1, scope: "تجاوز 3000 نقطة", desc: "تجاوز 3000 نقطة" };
@@ -984,7 +1008,7 @@
             let periodsMap = {};
 
             records.forEach(item => {
-                let d = item.created_at ? new Date(item.created_at) : new Date();
+                let d = extractDate(item) || new Date();
                 let periodKey = "";
 
                 if (periodType === 'week') {
@@ -1004,22 +1028,26 @@
             let sectionWins = 0;
             let gradeWins = 0;
             let schoolWins = 0;
-            let gradePrefix = studentClass.charAt(0);
+            let normStudentName = normalizeArabicText(studentName);
+            let normStudentClass = normalizeArabicText(studentClass);
+            let gradePrefix = normStudentClass.charAt(0);
 
             Object.keys(periodsMap).forEach(period => {
                 let periodRecords = periodsMap[period];
                 let userScores = {};
 
                 periodRecords.forEach(r => {
-                    let key = r.student_name + '_' + (r.cls || 'غير مصنف');
-                    let pts = r.points || 0;
+                    let rawName = String(r.student_name || r.name || '').trim();
+                    let rawCls = String(r.cls || r.class || 'غير مصنف').trim();
+                    let key = normalizeArabicText(rawName) + '_' + normalizeArabicText(rawCls);
+                    let pts = extractPoints(r);
                     
-                    if (pts <= 0) return;
+                    if (!rawName || pts <= 0) return;
 
                     if (!userScores[key]) {
-                        userScores[key] = { name: r.student_name, cls: r.cls || 'غير مصنف', totalPoints: 0, count: 0 };
+                        userScores[key] = { name: rawName, cls: rawCls, totalPoints: 0, count: 0 };
                     }
-                    userScores[key].totalPoints = Math.max(userScores[key].totalPoints, pts);
+                    userScores[key].totalPoints += pts;
                     userScores[key].count += 1;
                 });
 
@@ -1033,13 +1061,13 @@
 
                 let sortedPeriodArr = evaluatedUsers.sort((a, b) => b.customScore - a.customScore);
 
-                let secArr = sortedPeriodArr.filter(s => s.cls === studentClass);
-                if (secArr.length > 0 && secArr[0].name === studentName) sectionWins++;
+                let secArr = sortedPeriodArr.filter(s => normalizeArabicText(s.cls) === normStudentClass);
+                if (secArr.length > 0 && normalizeArabicText(secArr[0].name) === normStudentName) sectionWins++;
 
-                let gradeArr = sortedPeriodArr.filter(s => s.cls.startsWith(gradePrefix));
-                if (gradeArr.length > 0 && gradeArr[0].name === studentName) gradeWins++;
+                let gradeArr = sortedPeriodArr.filter(s => normalizeArabicText(s.cls).startsWith(gradePrefix));
+                if (gradeArr.length > 0 && normalizeArabicText(gradeArr[0].name) === normStudentName) gradeWins++;
 
-                if (sortedPeriodArr.length > 0 && sortedPeriodArr[0].name === studentName) schoolWins++;
+                if (sortedPeriodArr.length > 0 && normalizeArabicText(sortedPeriodArr[0].name) === normStudentName) schoolWins++;
             });
 
             return { sectionCount: sectionWins, gradeCount: gradeWins, schoolCount: schoolWins };
