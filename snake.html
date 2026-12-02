@@ -21,8 +21,10 @@
 
         .game-container { max-width: 900px; width: 100%; background: white; border-radius: 12px; padding: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); display: flex; flex-direction: column; position: relative; border-top: 5px solid var(--primary); margin: auto; align-items: center; }
 
-        .hud { display: flex; justify-content: space-around; width: 100%; font-size: 11px; font-weight: bold; background: #f8fafc; padding: 6px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid #e2e8f0; }
+        .hud { display: flex; flex-wrap: wrap; justify-content: space-around; align-items: center; gap: 6px; width: 100%; font-size: 11px; font-weight: bold; background: #f8fafc; padding: 6px 8px; border-radius: 6px; margin-bottom: 8px; border: 1px solid #e2e8f0; }
         .hud span { color: var(--primary); }
+        .exit-half-btn { background: #f59e0b; color: #fff; border: none; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: bold; cursor: pointer; font-family: 'Cairo'; }
+        .exit-half-btn:hover { background: #d97706; }
 
         .game-main-layout { display: flex; flex-direction: row; gap: 20px; width: 100%; align-items: center; justify-content: center; }
         @media (max-width: 768px) {
@@ -103,17 +105,22 @@
                     <li>🎲 <b>رمي النرد:</b> انقر على النرد للتقدم بحركات دقيقة حتى نهاية المراحل.</li>
                     <li>🪜 <b>السلالم والأفاعي:</b> خطوط خضراء مستقيمة للسلالم، وخطوط حمراء منحنية انسيابية للأفاعي.</li>
                     <li>⭐ <b>النقاط والوقت:</b> حساب الزمن ومزامنة الترتيب في لوحة الشرف تلقائياً.</li>
+                    <li>🚪 <b>الخروج المبكر:</b> في حال الخروج قبل الوصول للنهاية يتم احتساب <b>نصف النقاط</b> فقط.</li>
                 </ul>
             </div>
-            <button class="btn" onclick="startSnakeGame()">ابدأ التحدي الآن 🚀</button>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                <button class="btn" onclick="startSnakeGame()">ابدأ التحدي الآن 🚀</button>
+                <a href="index.html" class="btn btn-dark">الرئيسية 🏠</a>
+            </div>
         </div>
 
         <!-- شريط معلومات اللعبة -->
         <div class="hud">
             <div>البطل: <span id="playerName">بطل</span></div>
-            <div>⭐ النقاط: <span id="scoreVal">٠</span></div>
-            <div>⏱️ الوقت: <span id="timerVal">٠٠:٠٠</span></div>
-            <div>📍 المربع: <span id="posVal">١</span> / <span id="maxPosVal">١٠٠</span></div>
+            <div>⭐ <span id="scoreVal">٠</span></div>
+            <div>⏱️ <span id="timerVal">٠٠:٠٠</span></div>
+            <div>📍 <span id="posVal">١</span> / <span id="maxPosVal">١٠٠</span></div>
+            <button class="exit-half-btn" type="button" onclick="exitEarlyWithHalfPoints()">خروج (نصف النقاط) 🚪</button>
         </div>
 
         <!-- التخطيط المتجاوب -->
@@ -167,7 +174,7 @@
         </div>
 
         <div class="modal hidden" id="gameOverModal">
-            <h1>🎉 مبروك الوصول للنهاية! 🏆</h1>
+            <h1 id="gameOverTitle">🎉 مبروك الوصول للنهاية! 🏆</h1>
             <p id="finalScoreText" style="margin-bottom: 6px; font-size: 12px;"></p>
             <p id="saveStatus" style="color: var(--primary); font-size: 10px; margin-bottom: 6px;"></p>
             
@@ -254,14 +261,15 @@
         }
 
         let snakeSettings = {
-            maxSquares: 100,
+            maxSquares: 50,
             correctPoints: 50,
             wrongPenalty: 20,
             ladderBonus: 100,
             snakePenalty: 50,
-            questionTypes: ['product', 'missing_factor']
+            questionType: 'both'
         };
 
+        const defaultGradeTables = { 1: 3, 2: 5, 3: 7, 4: 10, 5: 12, 6: 12 };
         let studentMaxTable = 12;
 
         async function loadSnakeSettings() {
@@ -271,19 +279,15 @@
                     snakeSettings = { ...snakeSettings, ...settingsData.value };
                     let stagesVal = settingsData.value.totalStages || settingsData.value.maxSquares || settingsData.value.stages || settingsData.value.squares;
                     if (stagesVal) {
-                        snakeSettings.maxSquares = parseInt(stagesVal);
+                        snakeSettings.maxSquares = parseInt(stagesVal, 10);
                     }
                 }
 
                 if (studentData && studentData.cls) {
-                    let clsVal = studentData.cls;
-                    let stageNum = 5;
-                    if (typeof clsVal === 'number') {
-                        stageNum = clsVal;
-                    } else {
-                        let match = String(clsVal).match(/\d+/);
-                        if (match) stageNum = parseInt(match[0]);
-                    }
+                    let clsVal = String(studentData.cls).trim();
+                    let match = clsVal.match(/\d/);
+                    let stageNum = match ? parseInt(match[0], 10) : 5;
+                    studentMaxTable = defaultGradeTables[stageNum] || 12;
 
                     const { data: configData } = await supabaseClient
                         .from('stage_configs')
@@ -292,20 +296,10 @@
                         .single();
 
                     if (configData && configData.max_table) {
-                        studentMaxTable = parseInt(configData.max_table);
-                    } else {
-                        const { data: allConfigs } = await supabaseClient.from('stage_configs').select('*');
-                        if (allConfigs && allConfigs.length > 0) {
-                            let found = allConfigs.find(c => String(c.stage) === String(clsVal) || String(c.stage) === String(stageNum));
-                            if (found && found.max_table) {
-                                studentMaxTable = parseInt(found.max_table);
-                            }
-                        }
+                        studentMaxTable = parseInt(configData.max_table, 10);
                     }
                 }
-            } catch (e) {
-                console.log("Error loading settings:", e);
-            }
+            } catch (e) {}
         }
 
         let currentPosition = 1;
@@ -316,6 +310,8 @@
         let pendingTargetPosition = 1;
         let currentDiceVal = 1;
         let isProcessingMove = false;
+        let isGameInProgress = false;
+        let hasSavedResult = false;
         let correctCount = 0, wrongCount = 0, totalQuestions = 0;
         let tableStatsMap = {};
 
@@ -381,14 +377,14 @@
         }
 
         function buildBoardUI() {
-            let max = parseInt(snakeSettings.maxSquares) || 100;
+            let max = parseInt(snakeSettings.maxSquares, 10) || 50;
             document.getElementById('maxPosVal').textContent = toArabicNum(max);
             const grid = document.getElementById('boardGrid');
             grid.innerHTML = '';
             
-            let cols = max === 100 ? 10 : Math.round(Math.sqrt(max));
-            if (cols < 3) cols = 10;
-            let rows = cols; 
+            let cols = max === 100 ? 10 : Math.ceil(Math.sqrt(max));
+            if (cols < 3) cols = 7;
+            let rows = Math.ceil(max / cols); 
             
             grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
             grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
@@ -404,19 +400,21 @@
                     } else {
                         cellNum = r * cols + (cols - c);
                     }
-                    if (cellNum <= max) rowCells.push(cellNum);
+                    rowCells.push(cellNum <= max ? cellNum : null);
                 }
                 rowCells.forEach(i => {
                     const cell = document.createElement('div');
                     cell.className = 'cell';
-                    cell.id = `cell-${i}`;
                     cell.style.fontSize = fontSize;
-                    
-                    let label = toArabicNum(i);
-                    if (ladders[i]) label += ' 🪜';
-                    if (snakes[i]) label += ' 🐍';
-
-                    cell.innerHTML = `<span>${label}</span>`;
+                    if (i !== null) {
+                        cell.id = `cell-${i}`;
+                        let label = toArabicNum(i);
+                        if (ladders[i]) label += ' 🪜';
+                        if (snakes[i]) label += ' 🐍';
+                        cell.innerHTML = `<span>${label}</span>`;
+                    } else {
+                        cell.style.visibility = 'hidden';
+                    }
                     grid.appendChild(cell);
                 });
             }
@@ -513,6 +511,8 @@
             score = 0;
             gameTime = 0;
             isProcessingMove = false;
+            isGameInProgress = true;
+            hasSavedResult = false;
             resetSessionTracking();
             
             await loadSnakeSettings();
@@ -540,7 +540,7 @@
         }
 
         function rollDice() {
-            if (isProcessingMove) return;
+            if (!isGameInProgress || isProcessingMove) return;
             isProcessingMove = true;
 
             playAudioEffect('dice');
@@ -563,7 +563,7 @@
                     diceBox.classList.remove('big-overlay');
                     document.getElementById('miniDice').textContent = toArabicNum(currentDiceVal);
                     
-                    let maxP = parseInt(snakeSettings.maxSquares) || 100;
+                    let maxP = parseInt(snakeSettings.maxSquares, 10) || 50;
                     let needed = maxP - currentPosition;
                     
                     if (currentDiceVal <= needed) {
@@ -577,17 +577,21 @@
             }, 600);
         }
 
+        function shouldUseProductQuestion() {
+            const qMode = snakeSettings.questionType || 'both';
+            if (qMode === 'product') return true;
+            if (qMode === 'missing') return false;
+            return Math.random() > 0.5;
+        }
+
         function generateMixedQuestion(contextType, targetPosOrHazard, diceRolled, neededSteps) {
             document.getElementById('diceSection').classList.add('hidden');
             document.getElementById('questionCard').classList.remove('hidden');
 
-            let allowedTypes = snakeSettings.questionTypes || ['product', 'missing_factor'];
-            let chosenType = allowedTypes[Math.floor(Math.random() * allowedTypes.length)];
-            let isProduct = (chosenType === 'product');
-
-            let limit = studentMaxTable || 12;
+            let isProduct = shouldUseProductQuestion();
+            let limit = Math.max(1, parseInt(studentMaxTable, 10) || 12);
             let n1 = Math.floor(Math.random() * limit) + 1;
-            let n2 = Math.floor(Math.random() * 9) + 1;
+            let n2 = Math.floor(Math.random() * limit) + 1;
             let total = n1 * n2;
             let correctAns = 0;
 
@@ -640,20 +644,24 @@
                 currentInput = "";
                 document.getElementById('ansDisplay').textContent = '_';
 
-                let missing = Math.random() > 0.5 ? 1 : 2;
-                correctAns = missing === 1 ? n1 : n2;
+                if (isProduct) {
+                    correctAns = total;
+                    document.getElementById('qBox').textContent = `${toArabicNum(n1)} × ${toArabicNum(n2)} = ؟`;
+                } else {
+                    let missing = Math.random() > 0.5 ? 1 : 2;
+                    correctAns = missing === 1 ? n1 : n2;
+                    if (missing === 1) {
+                        document.getElementById('qBox').textContent = `؟ × ${toArabicNum(n2)} = ${toArabicNum(total)}`;
+                    } else {
+                        document.getElementById('qBox').textContent = `${toArabicNum(n1)} × ؟ = ${toArabicNum(total)}`;
+                    }
+                }
                 currentPuzzle = { answer: correctAns, type: contextType, toPos: targetPosOrHazard, f1: n1, f2: n2 };
 
                 if (contextType === 'ladder') {
                     document.getElementById('qTitle').textContent = `🪜 تحدي السلم! اكتب الإجابة لتصعد`;
                 } else {
                     document.getElementById('qTitle').textContent = `🐍 خطر الثعبان! اكتب الإجابة لتنجو`;
-                }
-
-                if (missing === 1) {
-                    document.getElementById('qBox').textContent = `؟ × ${toArabicNum(n2)} = ${toArabicNum(total)}`;
-                } else {
-                    document.getElementById('qBox').textContent = `${toArabicNum(n1)} × ؟ = ${toArabicNum(total)}`;
                 }
             }
         }
@@ -677,6 +685,7 @@
         }
 
         function checkDiceAnswer(selected, correct, targetPos, diceRolled, neededSteps) {
+            if (!isGameInProgress) return;
             totalQuestions++;
             const f1 = currentPuzzle ? currentPuzzle.f1 : 1;
             const f2 = currentPuzzle ? currentPuzzle.f2 : 1;
@@ -687,7 +696,7 @@
                 playAudioEffect('correct');
                 confetti({ particleCount: 40, spread: 50, origin: { y: 0.6 } });
                 
-                score += (parseInt(snakeSettings.correctPoints) || 50);
+                score += (parseInt(snakeSettings.correctPoints, 10) || 50);
                 updatePlayerToken();
                 
                 if (diceRolled > neededSteps) {
@@ -702,7 +711,7 @@
                 wrongCount++;
                 recordTableOutcome(f1, f2, false);
                 playAudioEffect('wrong');
-                let penalty = parseInt(snakeSettings.wrongPenalty) || 20;
+                let penalty = parseInt(snakeSettings.wrongPenalty, 10) || 20;
                 score = Math.max(0, score - penalty);
                 updatePlayerToken();
                 showTopToast(`إجابة خاطئة! خصم ${toArabicNum(penalty)} نقطة.`);
@@ -711,9 +720,9 @@
         }
 
         function checkCellHazards() {
-            let maxP = parseInt(snakeSettings.maxSquares) || 100;
+            let maxP = parseInt(snakeSettings.maxSquares, 10) || 50;
             if (currentPosition >= maxP) {
-                endGameWin();
+                endGameWin(false);
                 return;
             }
 
@@ -727,6 +736,7 @@
         }
 
         function appendKey(num) {
+            if (!isGameInProgress) return;
             if (currentInput.length < 3) {
                 currentInput += num;
                 document.getElementById('ansDisplay').textContent = toArabicNum(currentInput);
@@ -734,18 +744,20 @@
         }
 
         function clearKey() {
+            if (!isGameInProgress) return;
             if (currentInput.length > 0) currentInput = currentInput.slice(0, -1);
             document.getElementById('ansDisplay').textContent = currentInput === '' ? '_' : toArabicNum(currentInput);
         }
 
         function resetKey() {
+            if (!isGameInProgress) return;
             currentInput = "";
             document.getElementById('ansDisplay').textContent = '_';
         }
 
         function submitKeypadAnswer() {
-            if (currentInput === "") return;
-            let userVal = parseInt(currentInput);
+            if (!isGameInProgress || currentInput === "") return;
+            let userVal = parseInt(currentInput, 10);
             let correctVal = currentPuzzle.answer;
             let type = currentPuzzle.type;
             let target = currentPuzzle.toPos;
@@ -762,7 +774,7 @@
                 
                 if (type === 'ladder') {
                     playAudioEffect('ladder');
-                    let bonus = parseInt(snakeSettings.ladderBonus) || 100;
+                    let bonus = parseInt(snakeSettings.ladderBonus, 10) || 100;
                     score += bonus;
                     updatePlayerToken();
                     showTopToast(`🪜 تسلقت السلم بنجاح! +${toArabicNum(bonus)} نقطة`);
@@ -770,7 +782,7 @@
                         checkAfterHazardArrival();
                     });
                 } else {
-                    let pts = parseInt(snakeSettings.correctPoints) || 50;
+                    let pts = parseInt(snakeSettings.correctPoints, 10) || 50;
                     score += pts;
                     updatePlayerToken();
                     showTopToast('🛡️ نجوت من الثعبان بنجاح!');
@@ -780,8 +792,8 @@
                 wrongCount++;
                 recordTableOutcome(f1, f2, false);
                 playAudioEffect('wrong');
-                let wrongPen = parseInt(snakeSettings.wrongPenalty) || 20;
-                let snakePen = parseInt(snakeSettings.snakePenalty) || 50;
+                let wrongPen = parseInt(snakeSettings.wrongPenalty, 10) || 20;
+                let snakePen = parseInt(snakeSettings.snakePenalty, 10) || 50;
 
                 if (type === 'ladder') {
                     score = Math.max(0, score - wrongPen);
@@ -800,15 +812,15 @@
         }
 
         function checkAfterHazardArrival() {
-            let maxP = parseInt(snakeSettings.maxSquares) || 100;
+            let maxP = parseInt(snakeSettings.maxSquares, 10) || 50;
             if (currentPosition >= maxP) {
-                endGameWin();
+                endGameWin(false);
             } else {
                 showDiceSection();
             }
         }
 
-        async function saveSessionAndTableStats() {
+        async function saveSessionAndTableStats(finalPoints) {
             const cprVal = String(studentData.cpr || studentData.id || studentData.name);
             const clsVal = String(studentData.cls || '');
             const nameVal = String(studentData.name || '');
@@ -824,15 +836,12 @@
                         correct_count: correctCount,
                         wrong_count: wrongCount,
                         total_questions: totalQuestions,
-                        score: score
+                        score: finalPoints
                     }])
                     .select('id')
                     .single();
 
-                if (sessErr) {
-                    console.error('خطأ في حفظ جلسة الثعبان:', sessErr);
-                    return;
-                }
+                if (sessErr) return;
 
                 const sessionId = sessionRow ? sessionRow.id : null;
                 const statsRows = [];
@@ -853,21 +862,74 @@
                 }
 
                 if (statsRows.length > 0) {
-                    const { error: statsErr } = await supabaseClient
-                        .from('student_table_stats')
-                        .insert(statsRows);
-                    if (statsErr) {
-                        console.error('خطأ في حفظ إحصاءات الجداول:', statsErr);
-                    }
+                    await supabaseClient.from('student_table_stats').insert(statsRows);
                 }
-            } catch (e) {
-                console.error('خطأ أثناء حفظ بيانات الجلسة والأخطاء:', e);
-            }
+            } catch (e) {}
         }
 
-        async function endGameWin() {
+        async function exitEarlyWithHalfPoints() {
+            if (!isGameInProgress || hasSavedResult) {
+                window.location.href = 'index.html';
+                return;
+            }
+            if (!confirm('هل تريد الخروج قبل الوصول إلى نهاية اللوحة؟ سيتم احتساب نصف النقاط المكتسبة فقط.')) return;
+            await endGameWin(true);
+            window.location.href = 'index.html';
+        }
+
+        function saveEarlyExitBeacon() {
+            if (!isGameInProgress || hasSavedResult || score <= 0 || !studentData) return;
+            hasSavedResult = true;
+            isGameInProgress = false;
+            const halfScore = Math.floor(score / 2);
+            const cprVal = String(studentData.cpr || studentData.id || studentData.name);
+            const headers = {
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${SUPABASE_KEY}`,
+                'Content-Type': 'application/json',
+                'Prefer': 'return=minimal'
+            };
+            fetch(`${SUPABASE_URL}/rest/v1/snake_scores`, {
+                method: 'POST',
+                headers,
+                keepalive: true,
+                body: JSON.stringify([{
+                    student_name: studentData.name,
+                    cls: String(studentData.cls || ''),
+                    points: halfScore,
+                    game_time: gameTime
+                }])
+            }).catch(() => {});
+            fetch(`${SUPABASE_URL}/rest/v1/student_sessions`, {
+                method: 'POST',
+                headers,
+                keepalive: true,
+                body: JSON.stringify([{
+                    cpr: cprVal,
+                    student_name: studentData.name,
+                    cls: String(studentData.cls || ''),
+                    game_key: 'snake',
+                    correct_count: correctCount,
+                    wrong_count: wrongCount,
+                    total_questions: totalQuestions,
+                    score: halfScore
+                }])
+            }).catch(() => {});
+        }
+
+        window.addEventListener('pagehide', saveEarlyExitBeacon);
+
+        async function endGameWin(isEarlyExit = false) {
+            if (hasSavedResult) return;
+            hasSavedResult = true;
+            isGameInProgress = false;
             clearInterval(timerInterval);
-            confetti({ particleCount: 120, spread: 90, origin: { y: 0.4 } });
+
+            const finalScore = isEarlyExit ? Math.floor(score / 2) : score;
+
+            if (!isEarlyExit) {
+                confetti({ particleCount: 120, spread: 90, origin: { y: 0.4 } });
+            }
             const modal = document.getElementById('gameOverModal');
             modal.classList.remove('hidden');
             
@@ -875,7 +937,12 @@
             let secs = gameTime % 60;
             let timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
-            document.getElementById('finalScoreText').textContent = `أحسنت يا ${studentData.name}! حققت ${toArabicNum(score)} نقطة بزمن: ${toArabicNum(timeStr)}`;
+            document.getElementById('gameOverTitle').textContent = isEarlyExit
+                ? '🚪 خروج مبكر من اللعبة'
+                : '🎉 مبروك الوصول للنهاية! 🏆';
+            document.getElementById('finalScoreText').textContent = isEarlyExit
+                ? `خرجت مبكراً يا ${studentData.name}! تم احتساب نصف النقاط: ${toArabicNum(finalScore)} نقطة`
+                : `أحسنت يا ${studentData.name}! حققت ${toArabicNum(finalScore)} نقطة بزمن: ${toArabicNum(timeStr)}`;
             document.getElementById('saveStatus').textContent = 'جاري حفظ النتيجة وجلب لوحة الشرف...';
 
             const tbody = document.getElementById('resultsBody');
@@ -885,14 +952,14 @@
                 const insertPayload = {
                     student_name: studentData.name, 
                     cls: String(studentData.cls || ''), 
-                    points: score, 
+                    points: finalScore, 
                     game_time: gameTime 
                 };
 
                 const { error: insertError } = await supabaseClient.from('snake_scores').insert([insertPayload]);
                 if (insertError) throw insertError;
 
-                await saveSessionAndTableStats();
+                await saveSessionAndTableStats(finalScore);
                 
                 const { data: topScores, error: fetchError } = await supabaseClient.from('snake_scores')
                     .select('*')
@@ -922,19 +989,16 @@
                 }
                 document.getElementById('saveStatus').textContent = '✅ تم حفظ النتيجة بنجاح في السحابة!';
             } catch (e) {
-                console.error("Cloud Save Exception:", e);
                 tbody.innerHTML = `<tr><td colspan="3" style="text-align: center; color: #dc2626;">تعذر جلب لوحة الشرف سحابياً</td></tr>`;
-                document.getElementById('saveStatus').textContent = '⚠️ تم حفظ النتيجة محلياً (حدث خطأ في قاعدة البيانات).';
+                document.getElementById('saveStatus').textContent = '⚠️ حدث خطأ في قاعدة البيانات.';
             }
         }
 
-        // إغلاق ثغرة تكرار الضغط المستمر على زر Enter أو الأرقام خارج نافذة السؤال
         document.addEventListener('keydown', (e) => {
             const qCard = document.getElementById('questionCard');
             const isQuestionActive = qCard && !qCard.classList.contains('hidden');
 
             if (!isQuestionActive) {
-                // إذا لم يكن السؤال ظاهراً، نمنع أي تفاعل من لوحة المفاتيح لتجنب الثغرات
                 if (['Enter', 'Backspace', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(e.key)) {
                     e.preventDefault();
                 }
