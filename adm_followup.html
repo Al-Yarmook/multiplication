@@ -242,8 +242,17 @@
             font-size: 9pt;
             font-weight: bold;
         }
+        .zero-err-badge {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 8.5pt;
+            font-weight: bold;
+        }
 
-        .table-container { margin-bottom: 4px; width: 100%; overflow-x: auto; }
+        .table-container { margin-bottom: 8px; width: 100%; overflow-x: auto; }
         .report-table { width: 100%; border-collapse: collapse; font-size: 9pt; min-width: 360px; }
         .report-table th, .report-table td { border: 1px solid #cbd5e1; padding: 5px 8px; text-align: center; line-height: 1.25; }
         .report-table th { background: #f8fafc; color: #0f172a; font-weight: 800; font-size: 9.2pt; border-bottom: 2px solid var(--primary); }
@@ -394,6 +403,15 @@
                         <option value="week" selected>أسبوع (الافتراضي)</option>
                         <option value="month">شهر</option>
                         <option value="day">يوم</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>نوع عرض المتابعة بالجدول:</label>
+                    <select id="tableDisplayModeSelect">
+                        <option value="all" selected>الكل (نقاط الضعف + بلا أخطاء)</option>
+                        <option value="weak">نقاط الضعف فقط</option>
+                        <option value="no_errors">جميع الجداول بلا أخطاء (0 أخطاء)</option>
                     </select>
                 </div>
             </div>
@@ -806,8 +824,12 @@
                 const lookupKeys = Array.from(new Set([...cprs, ...names]));
 
                 const [sessionsRes, statsRes] = await Promise.all([
-                    supabaseClient.from('student_sessions').select('*').in('cpr', lookupKeys),
-                    supabaseClient.from('student_table_stats').select('*').in('cpr', lookupKeys)
+                    lookupKeys.length > 0
+                        ? supabaseClient.from('student_sessions').select('*').in('cpr', lookupKeys)
+                        : supabaseClient.from('student_sessions').select('*'),
+                    lookupKeys.length > 0
+                        ? supabaseClient.from('student_table_stats').select('*').in('cpr', lookupKeys)
+                        : supabaseClient.from('student_table_stats').select('*')
                 ]);
 
                 const sessionsData = (sessionsRes.data || []).filter(s => {
@@ -994,6 +1016,7 @@
             }
 
             const period = document.getElementById('tableFollowupPeriodSelect').value;
+            const displayMode = document.getElementById('tableDisplayModeSelect').value;
             const startDate = getPeriodStartDate(period);
             const showTeacher = document.getElementById('tblOptShowTeacher').checked;
             const showDate = document.getElementById('tblOptShowDate').checked;
@@ -1005,16 +1028,14 @@
 
             try {
                 const allowedStudents = allStudentsList.filter(st => allowedSections.includes(String(st.cls || '').trim()));
-                const cprs = allowedStudents.map(s => String(s.cpr || '').trim()).filter(Boolean);
-                const names = allowedStudents.map(s => String(s.name || '').trim()).filter(Boolean);
-                const lookupKeys = Array.from(new Set([...cprs, ...names]));
                 const tablesArr = Array.from(selectedTablesSet).sort((a, b) => a - b);
 
-                const { data: statsData } = await supabaseClient
+                const { data: statsData, error: statsErr } = await supabaseClient
                     .from('student_table_stats')
                     .select('*')
-                    .in('cpr', lookupKeys)
                     .in('multiplication_table', tablesArr);
+
+                if (statsErr) throw statsErr;
 
                 const rows = (statsData || []).filter(r => {
                     const dt = getRecordDate(r);
@@ -1026,36 +1047,48 @@
                 let html = '';
 
                 tablesArr.forEach(tblNum => {
-                    const errByStudent = new Map();
+                    const weakList = [];
+                    const zeroErrorsList = [];
 
                     allowedStudents.forEach(st => {
                         const cprStr = String(st.cpr || '').trim();
                         const nameStr = String(st.name || '').trim();
-                        const mapKey = `${cprStr}__${nameStr}`;
+                        const clsStr = String(st.cls || '').trim();
                         let sumErrs = 0;
+                        let sumCorrect = 0;
 
                         rows.forEach(r => {
                             if (parseInt(r.multiplication_table, 10) === tblNum && matchesStudentRecord(r, cprStr, nameStr)) {
                                 sumErrs += (parseInt(r.wrong_count, 10) || 0);
+                                sumCorrect += (parseInt(r.correct_count, 10) || 0);
                             }
                         });
 
+                        const studentRecord = {
+                            name: st.name,
+                            cls: clsStr,
+                            teacher: getTeacherNameForSection(clsStr),
+                            errs: sumErrs,
+                            correct: sumCorrect
+                        };
+
                         if (sumErrs > weaknessThreshold) {
-                            const clsStr = String(st.cls || '').trim();
-                            errByStudent.set(mapKey, {
-                                name: st.name,
-                                cls: clsStr,
-                                teacher: getTeacherNameForSection(clsStr),
-                                errs: sumErrs
-                            });
+                            weakList.push(studentRecord);
+                        }
+
+                        if (sumErrs === 0) {
+                            zeroErrorsList.push(studentRecord);
                         }
                     });
 
-                    const weakList = Array.from(errByStudent.values()).sort((a, b) => {
+                    const sortByClassAndName = (a, b) => {
                         const clsCmp = a.cls.localeCompare(b.cls, 'ar');
                         if (clsCmp !== 0) return clsCmp;
                         return (a.name || '').localeCompare(b.name || '', 'ar');
-                    });
+                    };
+
+                    weakList.sort(sortByClassAndName);
+                    zeroErrorsList.sort(sortByClassAndName);
 
                     html += `<div class="report-single-page">`;
                     html += buildHeaderHtml(`متابعة الطلاب حسب الجدول (${periodLabel})`);
@@ -1063,39 +1096,83 @@
                         <div class="report-meta-bar">
                             <span>🔢 رقم الجدول: <b>جدول (${tblNum})</b></span>
                             <span>⚠️ حد الضعف: <b>أكبر من ${weaknessThreshold} أخطاء</b></span>
+                            <span>✅ بلا أخطاء (0): <b>${zeroErrorsList.length} طالب</b></span>
                             ${showDate ? `<span>📅 تاريخ التصدير: <b>${exportDateStr}</b></span>` : ''}
                         </div>
                     `;
 
-                    if (weakList.length === 0) {
-                        html += `<p style="text-align:center; color:#64748b; padding:20px;">لا يوجد طلاب لديهم ضعف في جدول (${tblNum}) خلال هذه المدة.</p>`;
-                    } else {
-                        html += `
-                            <div class="table-container">
-                                <table class="report-table">
-                                    <thead>
-                                        <tr>
-                                            <th>م</th>
-                                            <th>اسم الطالب</th>
-                                            <th>الصف</th>
-                                            ${showTeacher ? `<th>المعلم</th>` : ''}
-                                            <th>عدد الأخطاء</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        ${weakList.map((item, i) => `
+                    if (displayMode === 'all' || displayMode === 'weak') {
+                        html += `<div class="sub-box">`;
+                        html += `<h3>⚠️ طلاب نقاط الضعف في جدول (${tblNum}) — أكثر من ${weaknessThreshold} أخطاء</h3>`;
+                        if (weakList.length === 0) {
+                            html += `<p style="text-align:center; color:#64748b; padding:10px; font-size:9pt;">لا يوجد طلاب متجاوزون لحد الضعف في جدول (${tblNum}) خلال هذه المدة.</p>`;
+                        } else {
+                            html += `
+                                <div class="table-container">
+                                    <table class="report-table">
+                                        <thead>
                                             <tr>
-                                                <td>${i + 1}</td>
-                                                <td style="text-align:right; font-weight:bold; padding-right:8px;">${item.name}</td>
-                                                <td>${item.cls}</td>
-                                                ${showTeacher ? `<td>${item.teacher}</td>` : ''}
-                                                <td style="color:#b91c1c; font-weight:900;">${item.errs}</td>
+                                                <th>م</th>
+                                                <th>اسم الطالب</th>
+                                                <th>الصف</th>
+                                                ${showTeacher ? `<th>المعلم</th>` : ''}
+                                                <th>عدد الأخطاء</th>
                                             </tr>
-                                        `).join('')}
-                                    </tbody>
-                                </table>
-                            </div>
-                        `;
+                                        </thead>
+                                        <tbody>
+                                            ${weakList.map((item, i) => `
+                                                <tr>
+                                                    <td>${i + 1}</td>
+                                                    <td style="text-align:right; font-weight:bold; padding-right:8px;">${item.name}</td>
+                                                    <td>${item.cls}</td>
+                                                    ${showTeacher ? `<td>${item.teacher}</td>` : ''}
+                                                    <td style="color:#b91c1c; font-weight:900;">${item.errs}</td>
+                                                </tr>
+                                            `).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            `;
+                        }
+                        html += `</div>`;
+                    }
+
+                    if (displayMode === 'all' || displayMode === 'no_errors') {
+                        html += `<div class="sub-box" style="margin-top: 10px;">`;
+                        html += `<h3>✅ جدول (${tblNum}) بلا أخطاء (0 أخطاء)</h3>`;
+                        if (zeroErrorsList.length === 0) {
+                            html += `<p style="text-align:center; color:#64748b; padding:10px; font-size:9pt;">لا يوجد طلاب مسجلون بدون أخطاء في جدول (${tblNum}) خلال هذه المدة.</p>`;
+                        } else {
+                            html += `
+                                <div class="table-container">
+                                    <table class="report-table">
+                                        <thead>
+                                            <tr>
+                                                <th>م</th>
+                                                <th>اسم الطالب</th>
+                                                <th>الصف</th>
+                                                ${showTeacher ? `<th>المعلم</th>` : ''}
+                                                <th>الإجابات الصحيحة</th>
+                                                <th>الحالة</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${zeroErrorsList.map((item, i) => `
+                                                <tr>
+                                                    <td>${i + 1}</td>
+                                                    <td style="text-align:right; font-weight:bold; padding-right:8px;">${item.name}</td>
+                                                    <td>${item.cls}</td>
+                                                    ${showTeacher ? `<td>${item.teacher}</td>` : ''}
+                                                    <td style="color:#166534; font-weight:bold;">${item.correct}</td>
+                                                    <td><span class="zero-err-badge">بلا أخطاء (0)</span></td>
+                                                </tr>
+                                            `).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            `;
+                        }
+                        html += `</div>`;
                     }
 
                     html += buildFooterHtml();
@@ -1116,3 +1193,4 @@
     </script>
 </body>
 </html>
+```[cite: 15]
