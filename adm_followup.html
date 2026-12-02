@@ -16,7 +16,7 @@
             --card-bg: #ffffff;
             --text: #1e293b;
         }
-        * { box-sizing: border-box; }
+        *, *::before, *::after { box-sizing: border-box; }
         body { font-family: 'Cairo', sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 15px; }
         .container { max-width: 1200px; margin: 0 auto; width: 100%; }
 
@@ -129,11 +129,12 @@
         }
 
         .btn { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 8px; font-weight: bold; cursor: pointer; font-family: 'Cairo'; transition: 0.3s; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; }
-        .btn:hover { background: var(--primary-hover); }
+        .btn:hover:not(:disabled) { background: var(--primary-hover); }
+        .btn:disabled { opacity: 0.65; cursor: not-allowed; }
         .btn-dark { background: #334155; }
-        .btn-dark:hover { background: #1e293b; }
+        .btn-dark:hover:not(:disabled) { background: #1e293b; }
         .btn-red { background: #d32f2f; }
-        .btn-red:hover { background: #b71c1c; }
+        .btn-red:hover:not(:disabled) { background: #b71c1c; }
         .btn-sm { padding: 5px 12px; font-size: 12px; border-radius: 6px; }
 
         .inline-preview-box {
@@ -374,7 +375,7 @@
                     <label class="checkbox-label"><input type="checkbox" id="optShowTeacher" checked> إظهار اسم المعلم</label>
                     <label class="checkbox-label"><input type="checkbox" id="optShowDate" checked> إظهار تاريخ التصدير</label>
                 </div>
-                <button class="btn" type="button" onclick="generateStudentReports()">⚡ توليد تقارير الطلاب</button>
+                <button class="btn" id="btnGenerateStudentReports" type="button" onclick="generateStudentReports()">⚡ توليد تقارير الطلاب</button>
             </div>
 
             <div class="inline-preview-box hidden" id="studentReportPreviewBox">
@@ -422,7 +423,7 @@
                     <label class="checkbox-label"><input type="checkbox" id="tblOptShowTeacher" checked> إظهار اسم المعلم</label>
                     <label class="checkbox-label"><input type="checkbox" id="tblOptShowDate" checked> إظهار تاريخ التصدير</label>
                 </div>
-                <button class="btn" type="button" onclick="generateTableFollowupReports()">⚡ توليد متابعة الجداول</button>
+                <button class="btn" id="btnGenerateTableFollowup" type="button" onclick="generateTableFollowupReports()">⚡ توليد متابعة الجداول</button>
             </div>
 
             <div class="inline-preview-box hidden" id="tableFollowupPreviewBox">
@@ -469,6 +470,34 @@
             foot5: 'مدير المدرسة:\nأ. عدنان الخيراني',
             fSize: '8.5pt'
         };
+
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function fetchAllRowsPaginated(tableName, options = {}) {
+            const pageSize = options.pageSize || 500;
+            const delayMs = options.delayMs || 100;
+            const inFilter = options.inFilter || null;
+            let allRows = [];
+            let from = 0;
+
+            while (true) {
+                let query = supabaseClient.from(tableName).select('*');
+                if (inFilter && Array.isArray(inFilter.values) && inFilter.values.length > 0) {
+                    query = query.in(inFilter.column, inFilter.values);
+                }
+                const { data, error } = await query.range(from, from + pageSize - 1);
+                if (error) throw error;
+                const batch = data || [];
+                allRows = allRows.concat(batch);
+                if (batch.length < pageSize) break;
+                from += pageSize;
+                if (delayMs > 0) await sleep(delayMs);
+            }
+
+            return allRows;
+        }
 
         function getRoleType() {
             const roleVal = currentUser ? String(currentUser.role || '').trim().toLowerCase() : 'teacher';
@@ -551,24 +580,19 @@
 
         async function fetchCloudData() {
             try {
-                const [stRes, ctRes] = await Promise.all([
-                    supabaseClient.from('students').select('cpr, name, cls'),
-                    supabaseClient.from('class_teachers').select('*')
+                const [stRows, ctRows] = await Promise.all([
+                    fetchAllRowsPaginated('students', { pageSize: 600, delayMs: 60 }),
+                    fetchAllRowsPaginated('class_teachers', { pageSize: 500, delayMs: 40 })
                 ]);
 
-                if (ctRes.data) classTeachersAssignments = ctRes.data;
-                if (stRes.data) allStudentsList = stRes.data;
+                classTeachersAssignments = ctRows || [];
+                allStudentsList = stRows || [];
 
                 const role = getRoleType();
                 if (role === 'teacher' && currentUser.name) {
-                    const { data: teacherCtData } = await supabaseClient
-                        .from('class_teachers')
-                        .select('cls')
-                        .eq('teacher_name', currentUser.name);
-
-                    if (teacherCtData) {
-                        teacherAssignedClassesList = teacherCtData.map(item => String(item.cls).trim());
-                    }
+                    teacherAssignedClassesList = classTeachersAssignments
+                        .filter(item => String(item.teacher_name || '').trim() === String(currentUser.name).trim())
+                        .map(item => String(item.cls).trim());
                 }
 
                 let sectionsSet = new Set();
@@ -795,7 +819,6 @@
                 };
             }
 
-            // شهري: متوسط كل أسبوع
             const weekBuckets = new Map();
             sessions.forEach(s => {
                 const dt = getRecordDate(s) || new Date();
@@ -866,6 +889,9 @@
                 return;
             }
 
+            const btn = document.getElementById('btnGenerateStudentReports');
+            if (btn) btn.disabled = true;
+
             const period = document.getElementById('sessionPeriodSelect').value;
             const startDate = getPeriodStartDate(period);
             const onlyActiveStudents = document.getElementById('optOnlyActiveStudents').checked;
@@ -883,13 +909,14 @@
 
             if (targetStudents.length === 0) {
                 alert('⚠️ لا يوجد طلاب مطابقون للاختيارات الحالية.');
+                if (btn) btn.disabled = false;
                 return;
             }
 
             destroyActiveCharts();
             const previewBox = document.getElementById('studentReportPreviewBox');
             const container = document.getElementById('studentReportPreviewContent');
-            container.innerHTML = '<div style="text-align:center; padding:20px;">جاري توليد تقارير الطلاب...</div>';
+            container.innerHTML = '<div style="text-align:center; padding:20px; font-weight:bold;">جاري تحميل بيانات الطلاب بهدوء لضمان عدم نقص النتائج...</div>';
             previewBox.classList.remove('hidden');
 
             try {
@@ -897,16 +924,21 @@
                 const names = targetStudents.map(s => String(s.name || '').trim()).filter(Boolean);
                 const lookupKeys = Array.from(new Set([...cprs, ...names]));
 
-                const [sessionsRes, statsRes] = await Promise.all([
-                    lookupKeys.length > 0
-                        ? supabaseClient.from('student_sessions').select('*').in('cpr', lookupKeys)
-                        : supabaseClient.from('student_sessions').select('*'),
-                    lookupKeys.length > 0
-                        ? supabaseClient.from('student_table_stats').select('*').in('cpr', lookupKeys)
-                        : supabaseClient.from('student_table_stats').select('*')
-                ]);
+                const rawSessions = await fetchAllRowsPaginated('student_sessions', {
+                    pageSize: 500,
+                    delayMs: 120,
+                    inFilter: lookupKeys.length > 0 && lookupKeys.length <= 250 ? { column: 'cpr', values: lookupKeys } : null
+                });
 
-                const sessionsData = (sessionsRes.data || []).filter(s => {
+                await sleep(120);
+
+                const rawStats = await fetchAllRowsPaginated('student_table_stats', {
+                    pageSize: 500,
+                    delayMs: 120,
+                    inFilter: lookupKeys.length > 0 && lookupKeys.length <= 250 ? { column: 'cpr', values: lookupKeys } : null
+                });
+
+                const sessionsData = (rawSessions || []).filter(s => {
                     const dt = getRecordDate(s);
                     return !dt || dt >= startDate;
                 }).sort((a, b) => {
@@ -915,7 +947,7 @@
                     return da - db;
                 });
 
-                const statsData = (statsRes.data || []).filter(x => {
+                const statsData = (rawStats || []).filter(x => {
                     const dt = getRecordDate(x);
                     return !dt || dt >= startDate;
                 });
@@ -1088,7 +1120,32 @@
             } catch (err) {
                 console.error(err);
                 container.innerHTML = `<p style="color:red; text-align:center;">حدث خطأ أثناء جلب بيانات تقارير الطلاب.</p>`;
+            } finally {
+                if (btn) btn.disabled = false;
             }
+        }
+
+        async function fetchStatsForTablesSlowly(tablesArr, onProgress) {
+            const collected = [];
+            const chunkSize = tablesArr.length > 8 ? 2 : 4;
+            const pauseBetweenChunks = tablesArr.length > 8 ? 160 : 80;
+
+            for (let i = 0; i < tablesArr.length; i += chunkSize) {
+                const group = tablesArr.slice(i, i + chunkSize);
+                if (typeof onProgress === 'function') {
+                    onProgress(Math.min(i + group.length, tablesArr.length), tablesArr.length);
+                }
+                const rows = await fetchAllRowsPaginated('student_table_stats', {
+                    pageSize: 500,
+                    delayMs: 120,
+                    inFilter: { column: 'multiplication_table', values: group }
+                });
+                collected.push(...rows);
+                if (i + chunkSize < tablesArr.length) {
+                    await sleep(pauseBetweenChunks);
+                }
+            }
+            return collected;
         }
 
         async function generateTableFollowupReports() {
@@ -1103,6 +1160,9 @@
                 return;
             }
 
+            const btn = document.getElementById('btnGenerateTableFollowup');
+            if (btn) btn.disabled = true;
+
             const period = document.getElementById('tableFollowupPeriodSelect').value;
             const displayMode = document.getElementById('tableDisplayModeSelect').value;
             const startDate = getPeriodStartDate(period);
@@ -1111,19 +1171,16 @@
 
             const previewBox = document.getElementById('tableFollowupPreviewBox');
             const container = document.getElementById('tableFollowupPreviewContent');
-            container.innerHTML = '<div style="text-align:center; padding:20px;">جاري توليد تقارير المتابعة بالجدول...</div>';
             previewBox.classList.remove('hidden');
+            container.innerHTML = '<div style="text-align:center; padding:20px; font-weight:bold;">جاري جلب بيانات الجداول بهدوء لضمان عدم نقص النتائج...</div>';
 
             try {
                 const allowedStudents = allStudentsList.filter(st => allowedSections.includes(String(st.cls || '').trim()));
                 const tablesArr = Array.from(selectedTablesSet).sort((a, b) => a - b);
 
-                const { data: statsData, error: statsErr } = await supabaseClient
-                    .from('student_table_stats')
-                    .select('*')
-                    .in('multiplication_table', tablesArr);
-
-                if (statsErr) throw statsErr;
+                const statsData = await fetchStatsForTablesSlowly(tablesArr, (doneCount, totalCount) => {
+                    container.innerHTML = `<div style="text-align:center; padding:20px; font-weight:bold;">جاري استيراد نتائج الجداول بهدوء (${doneCount} من ${totalCount})...</div>`;
+                });
 
                 const rows = (statsData || []).filter(r => {
                     const dt = getRecordDate(r);
@@ -1271,6 +1328,8 @@
             } catch (err) {
                 console.error(err);
                 container.innerHTML = `<p style="color:red; text-align:center;">حدث خطأ أثناء توليد تقارير المتابعة بالجدول.</p>`;
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
@@ -1281,4 +1340,3 @@
     </script>
 </body>
 </html>
-```[cite: 15]
