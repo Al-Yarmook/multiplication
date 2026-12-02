@@ -35,12 +35,13 @@
         th { background: var(--primary); color: white; font-weight: bold; }
         
         .btn { background: var(--primary); color: white; border: none; padding: 8px 16px; border-radius: 8px; font-weight: bold; cursor: pointer; font-family: 'Cairo'; transition: 0.3s; text-decoration: none; display: inline-block; }
-        .btn:hover { background: var(--primary-hover); }
+        .btn:hover:not(:disabled) { background: var(--primary-hover); }
+        .btn:disabled { opacity: 0.65; cursor: not-allowed; }
         .btn-green { background: #2e7d32; }
-        .btn-green:hover { background: #1b5e20; }
+        .btn-green:hover:not(:disabled) { background: #1b5e20; }
         .btn-red { background: #d32f2f; }
         .btn-purple { background: #7c3aed; }
-        .btn-purple:hover { background: #6d28d9; }
+        .btn-purple:hover:not(:disabled) { background: #6d28d9; }
         
         .hidden { display: none !important; }
         footer.author-footer { text-align: center; padding: 15px; color: #64748b; font-weight: bold; margin-top: 20px; }
@@ -102,7 +103,7 @@
         <div class="section-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
                 <h2 style="margin:0;">📋 جدول بيانات المعلمين والمشرفين (table: staff)</h2>
-                <button class="btn btn-green" onclick="saveStaffEditsInCloud()" style="font-size: 14px; padding: 8px 18px;">💾 حفظ تعديلات بيانات المعلمين</button>
+                <button class="btn btn-green" id="btnSaveStaff" onclick="saveStaffEditsInCloud()" style="font-size: 14px; padding: 8px 18px;">💾 حفظ تعديلات بيانات المعلمين</button>
             </div>
             <p style="color: #64748b; font-size: 13px; margin-bottom: 10px;">قم بالتعديل على الحقول مباشرة، ثم اضغط زر الحفظ الخاص ببيانات المعلمين.</p>
             
@@ -126,7 +127,7 @@
         <div class="section-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 10px;">
                 <h2 style="margin:0;">🏫 جدول توزيع المعلمين على الصفوف (table: class_teachers)</h2>
-                <button class="btn btn-green" onclick="saveClassAssignmentsInCloud()" style="font-size: 14px; padding: 8px 18px;">💾 حفظ وتحديث توزيع الصفوف في السحابة</button>
+                <button class="btn btn-green" id="btnSaveClasses" onclick="saveClassAssignmentsInCloud()" style="font-size: 14px; padding: 8px 18px;">💾 حفظ وتحديث توزيع الصفوف في السحابة</button>
             </div>
             <p style="color: #64748b; font-size: 13px; margin-bottom: 10px;">هذا الجدول مستقل تماماً يقوم بمزامنة ارتباط الصف بالمعلم في جدول <code>class_teachers</code> بالسحابة.</p>
             
@@ -185,6 +186,17 @@
                 const staffRes = await supabaseClient.from('staff').select('*');
                 allStaffList = staffRes.data || [];
 
+                if (currentUser) {
+                    const freshMe = allStaffList.find(s =>
+                        (currentUser.cpr && String(s.cpr || '').trim() === String(currentUser.cpr).trim()) ||
+                        (currentUser.username && String(s.username || '').trim() === String(currentUser.username).trim())
+                    );
+                    if (freshMe) {
+                        currentUser = { ...currentUser, ...freshMe };
+                        localStorage.setItem('current_staff_user', JSON.stringify(currentUser));
+                    }
+                }
+
                 const studentsRes = await supabaseClient.from('students').select('cls');
                 let sectionsMap = {};
                 if (studentsRes.data) {
@@ -212,10 +224,11 @@
                     staffTbody.innerHTML = `<tr><td colspan="6" style="color:red;">لا توجد بيانات مسجلة للمعلمين.</td></tr>`;
                 } else {
                     allStaffList.forEach(st => {
-                        let staffId = st.id || st.cpr;
-                        let normRole = normalizeRoleValue(st.role);
+                        const cprVal = String(st.cpr || '').trim();
+                        const userVal = String(st.username || '').trim();
+                        const normRole = normalizeRoleValue(st.role);
                         staffTbody.innerHTML += `
-                            <tr data-staff-id="${st.id || ''}" data-staff-cpr="${st.cpr || ''}">
+                            <tr data-orig-cpr="${cprVal}" data-orig-username="${userVal}">
                                 <td><input type="text" class="edit-name" value="${st.name || ''}" style="width:100%;"></td>
                                 <td><input type="text" class="edit-username" value="${st.username || ''}" style="width:100%;"></td>
                                 <td><input type="text" class="edit-cpr" value="${st.cpr || ''}" style="width:100%;"></td>
@@ -228,8 +241,8 @@
                                     </select>
                                 </td>
                                 <td>
-                                    <button class="btn btn-purple" style="padding:4px 8px; font-size:11px;" onclick="changeStaffPassword('${staffId}', '${st.name}')">🔑 كلمة المرور</button>
-                                    <button class="btn btn-red" style="padding:4px 8px; font-size:11px;" onclick="deleteStaff('${staffId}')">حذف 🗑️</button>
+                                    <button class="btn btn-purple" style="padding:4px 8px; font-size:11px;" onclick="changeStaffPassword('${cprVal}', '${userVal}', '${st.name}')">🔑 كلمة المرور</button>
+                                    <button class="btn btn-red" style="padding:4px 8px; font-size:11px;" onclick="deleteStaff('${cprVal}', '${userVal}')">حذف 🗑️</button>
                                 </td>
                             </tr>
                         `;
@@ -267,40 +280,45 @@
             }
         }
 
-        async function updateSingleStaffRow(rowId, rowCpr, payload) {
-            if (rowId) {
+        async function updateStaffByKey(origCpr, origUsername, payload) {
+            if (origCpr) {
                 const { data, error } = await supabaseClient
                     .from('staff')
                     .update(payload)
-                    .eq('id', rowId)
+                    .eq('cpr', origCpr)
                     .select();
-                if (!error && data && data.length > 0) return { ok: true, updated: data[0] };
-                if (error && !rowCpr) return { ok: false, message: error.message };
-            }
-
-            if (rowCpr) {
-                const { data, error } = await supabaseClient
-                    .from('staff')
-                    .update(payload)
-                    .eq('cpr', rowCpr)
-                    .select();
-                if (!error && data && data.length > 0) return { ok: true, updated: data[0] };
                 if (error) return { ok: false, message: error.message };
+                if (data && data.length > 0) return { ok: true, row: data[0] };
             }
 
-            return { ok: false, message: 'لم يتم العثور على السجل أو لم يُسمح بالتحديث في قاعدة البيانات.' };
+            if (origUsername) {
+                const { data, error } = await supabaseClient
+                    .from('staff')
+                    .update(payload)
+                    .eq('username', origUsername)
+                    .select();
+                if (error) return { ok: false, message: error.message };
+                if (data && data.length > 0) return { ok: true, row: data[0] };
+            }
+
+            return { ok: false, message: 'لم يتم تحديث أي صف في جدول staff.' };
         }
 
         async function saveStaffEditsInCloud() {
+            const btn = document.getElementById('btnSaveStaff');
+            if (btn) btn.disabled = true;
+
             try {
                 const staffRows = document.querySelectorAll('#staffTable tbody tr');
-                let failedMessages = [];
+                let updatedCount = 0;
+                let failedList = [];
 
                 for (let row of staffRows) {
-                    const rowId = (row.getAttribute('data-staff-id') || '').trim();
-                    const rowCpr = (row.getAttribute('data-staff-cpr') || '').trim();
                     const nameInput = row.querySelector('.edit-name');
                     if (!nameInput) continue;
+
+                    const origCpr = (row.getAttribute('data-orig-cpr') || '').trim();
+                    const origUsername = (row.getAttribute('data-orig-username') || '').trim();
 
                     const name = nameInput.value.trim();
                     const username = row.querySelector('.edit-username').value.trim();
@@ -311,36 +329,43 @@
                     if (!name) continue;
 
                     const payload = { name, username, cpr, email, role };
-                    const res = await updateSingleStaffRow(rowId, rowCpr, payload);
+                    const res = await updateStaffByKey(origCpr, origUsername, payload);
 
                     if (!res.ok) {
-                        failedMessages.push(`${name}: ${res.message}`);
-                    } else if (
-                        currentUser &&
-                        ((rowId && String(currentUser.id) === rowId) ||
-                         (rowCpr && String(currentUser.cpr) === rowCpr) ||
-                         (currentUser.username && currentUser.username === username))
-                    ) {
-                        currentUser = { ...currentUser, ...payload };
-                        localStorage.setItem('current_staff_user', JSON.stringify(currentUser));
+                        failedList.push(`${name}: ${res.message}`);
+                    } else {
+                        updatedCount += 1;
+                        if (
+                            currentUser &&
+                            ((origCpr && String(currentUser.cpr || '').trim() === origCpr) ||
+                             (origUsername && String(currentUser.username || '').trim() === origUsername))
+                        ) {
+                            currentUser = { ...currentUser, ...payload };
+                            localStorage.setItem('current_staff_user', JSON.stringify(currentUser));
+                        }
                     }
                 }
 
                 await loadAllData();
 
-                if (failedMessages.length > 0) {
-                    alert('⚠️ لم يتم تحديث بعض السجلات:\n' + failedMessages.join('\n'));
+                if (failedList.length > 0) {
+                    alert('⚠️ لم يتم تحديث بعض السجلات:\n' + failedList.join('\n'));
                 } else {
-                    alert('✅ تم حفظ ومزامنة تعديلات بيانات المعلمين والأدوار بنجاح!');
+                    alert(`✅ تم حفظ ومزامنة (${updatedCount}) سجل في جدول staff بنجاح!`);
                 }
 
             } catch (err) {
                 console.error("Save Staff Error:", err);
                 alert('حدث خطأ أثناء حفظ المعلمين: ' + err.message);
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
         async function saveClassAssignmentsInCloud() {
+            const btn = document.getElementById('btnSaveClasses');
+            if (btn) btn.disabled = true;
+
             try {
                 const classRows = document.querySelectorAll('#classTeachersTable tbody tr');
                 let teacherClassesMap = {};
@@ -363,7 +388,11 @@
 
                 for (let teacherObj of allStaffList) {
                     let assignedClasses = teacherClassesMap[teacherObj.name] || [];
-                    await updateSingleStaffRow(teacherObj.id, teacherObj.cpr, { classes: assignedClasses.join(', ') });
+                    await updateStaffByKey(
+                        String(teacherObj.cpr || '').trim(),
+                        String(teacherObj.username || '').trim(),
+                        { classes: assignedClasses.join(', ') }
+                    );
                 }
 
                 alert('✅ تم حفظ وتحديث جدول توزيع الصفوف (class_teachers) بنجاح في السحابة!');
@@ -372,6 +401,8 @@
             } catch (err) {
                 console.error("Save Classes Error:", err);
                 alert('حدث خطأ أثناء حفظ التوزيع: ' + err.message);
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
@@ -402,7 +433,7 @@
             }
         }
 
-        async function changeStaffPassword(staffId, staffName) {
+        async function changeStaffPassword(cprVal, userVal, staffName) {
             let newPass = prompt(`أدخل كلمة المرور الجديدة للمعلم (${staffName}):`);
             if (newPass === null) return;
             newPass = newPass.trim();
@@ -411,7 +442,7 @@
                 return;
             }
 
-            const res = await updateSingleStaffRow(staffId, staffId, { password: newPass });
+            const res = await updateStaffByKey(cprVal, userVal, { password: newPass });
             if (!res.ok) {
                 alert('⚠️ تعذر تحديث كلمة المرور: ' + res.message);
                 return;
@@ -419,11 +450,12 @@
             alert(`✅ تم تحديث كلمة مرور المعلم (${staffName}) بنجاح!`);
         }
 
-        async function deleteStaff(id) {
+        async function deleteStaff(cprVal, userVal) {
             if (!confirm('هل أنت متأكد من حذف هذا المعلم نهائياً؟')) return;
-            const { error } = await supabaseClient.from('staff').delete().eq('id', id);
-            if (error) {
-                await supabaseClient.from('staff').delete().eq('cpr', id);
+            if (cprVal) {
+                await supabaseClient.from('staff').delete().eq('cpr', cprVal);
+            } else if (userVal) {
+                await supabaseClient.from('staff').delete().eq('username', userVal);
             }
             alert('✅ تم الحذف بنجاح!');
             await loadAllData();
