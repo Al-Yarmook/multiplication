@@ -2,8 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>سباق صواريخ الفضاء - فرسان جدول الضرب</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منصة فرسان جدول الضرب - لوحة الفرسان</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
@@ -15,664 +15,611 @@
             --card-bg: #ffffff;
             --text: #1e293b;
         }
-        * { touch-action: manipulation; box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
-        body { background-color: var(--bg); color: var(--text); margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', sans-serif; }
         
-        .game-container { width: 100%; max-width: 600px; height: 100vh; background: #ffffff; position: relative; box-shadow: 0 4px 20px rgba(0,0,0,0.08); display: flex; flex-direction: column; justify-content: space-between; border-left: 2px solid #e2e8f0; border-right: 2px solid #e2e8f0; overflow: hidden; }
+        body { 
+            background-color: var(--bg); 
+            color: var(--text); 
+            min-height: 100vh; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            padding: 90px 15px 75px 15px; 
+        }
         
-        .hud { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 10px 14px; background: #f8fafc; font-size: 13px; font-weight: bold; border-bottom: 2px solid var(--primary); z-index: 10; position: relative; }
-        .hud span { color: var(--primary); }
-        .exit-half-btn { background: #f59e0b; color: #fff; border: none; padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: bold; cursor: pointer; font-family: 'Cairo'; }
-        .exit-half-btn:hover { background: #d97706; }
-        
-        .bonus-float-msg { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: #2e7d32; color: white; padding: 4px 15px; border-radius: 20px; font-size: 14px; font-weight: bold; pointer-events: none; opacity: 0; transition: 0.3s; z-index: 20; }
-        .bonus-float-msg.show { opacity: 1; transform: translateX(-50%) translateY(-5px); }
+        header { 
+            position: fixed; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            background: white; 
+            padding: 15px 20px; 
+            text-align: center; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08); 
+            border-bottom: 5px solid var(--primary); 
+            z-index: 1000; 
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        header:hover { background: #fff0f5; }
+        header h1 { color: var(--primary); font-size: 22px; font-weight: 900; }
 
-        .arena { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; cursor: crosshair; background: radial-gradient(circle, #f8fafc 0%, #f1f5f9 100%); z-index: 1; }
-        .question-box { background: #ffffff; border: 3px solid var(--primary); padding: 10px 30px; border-radius: 15px; font-size: 28px; font-weight: 900; margin-top: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); color: var(--primary); letter-spacing: 2px; z-index: 5; text-align: center; }
+        .container { max-width: 1280px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
         
-        .falling-asteroid { position: absolute; background: linear-gradient(135deg, #e2e8f0, #cbd5e1, #94a3b8); border: 2px solid #64748b; color: #1e293b; border-radius: 35% 65% 50% 50% / 40% 45% 55% 60%; width: 75px; height: 75px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: bold; cursor: pointer; box-shadow: inset -5px -5px 15px rgba(0,0,0,0.1), 0 4px 15px rgba(0,0,0,0.1); user-select: none; z-index: 10; }
+        .board-card { 
+            background: white; 
+            border-radius: 16px; 
+            padding: 20px; 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05); 
+            border: 2px solid #e2e8f0; 
+        }
         
-        .rocket-ship { position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); font-size: 55px; user-select: none; z-index: 15; transform-origin: bottom center; transition: transform 0.05s linear; }
-        
-        .laser-beam { position: absolute; bottom: 65px; width: 6px; background: linear-gradient(to top, var(--primary), #f43f5e, #fb7185); transform-origin: bottom center; z-index: 12; box-shadow: 0 0 15px var(--primary); border-radius: 3px; pointer-events: none; }
+        .board-title { color: var(--primary); margin-bottom: 5px; text-align: center; font-size: 19px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .board-subtitle { text-align: center; font-size: 12px; color: #64748b; font-weight: bold; margin-bottom: 15px; }
 
-        .modal { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 255, 255, 0.98); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; text-align: center; padding: 25px; box-sizing: border-box; pointer-events: auto !important; }
-        .modal h1 { color: var(--primary); font-size: 26px; margin-bottom: 15px; }
-        .modal p { font-size: 16px; margin-bottom: 12px; color: var(--text); line-height: 1.6; }
-        
-        .instructions-box { background: #f8fafc; padding: 18px; border-radius: 12px; border: 1px solid #cbd5e1; text-align: right; margin-bottom: 20px; width: 100%; max-width: 480px; box-sizing: border-box; }
-        .instructions-box ul { padding-right: 20px; margin: 0; }
-        .instructions-box li { margin-bottom: 10px; font-size: 14px; color: var(--text); line-height: 1.5; }
+        .rank-list { display: flex; flex-direction: column; gap: 5px; }
+        .rank-item { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            padding: 7px 10px; 
+            background: #f8fafc; 
+            border-radius: 8px; 
+            border: 1px solid #e2e8f0; 
+            font-size: 12px; 
+            transition: 0.2s; 
+        }
+        .rank-item:hover { background: #fdf2f8; border-color: #fbcfe8; }
+        .rank-item.top-1 { background: #fef3c7; border-color: #fde68a; font-weight: bold; }
+        .rank-item.top-2 { background: #f1f5f9; border-color: #cbd5e1; font-weight: bold; }
+        .rank-item.top-3 { background: #ffedd5; border-color: #fed7aa; font-weight: bold; }
 
-        .leaderboard-box { background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 10px; padding: 15px; width: 100%; max-width: 400px; margin-bottom: 20px; text-align: right; }
-        .leaderboard-box h3 { color: var(--primary); margin-top: 0; margin-bottom: 10px; text-align: center; font-size: 18px; }
-        .lb-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed #cbd5e1; font-size: 14px; }
+        .more-btn { 
+            background: transparent; 
+            border: 2px dashed var(--primary); 
+            color: var(--primary); 
+            width: 100%; 
+            padding: 6px; 
+            border-radius: 8px; 
+            font-weight: bold; 
+            cursor: pointer; 
+            margin-top: 8px; 
+            font-family: 'Cairo'; 
+            font-size: 12px;
+            transition: 0.2s; 
+        }
+        .more-btn:hover { background: var(--primary); color: white; border-style: solid; }
 
-        .btn { background: var(--primary); color: white; border: none; padding: 12px 30px; font-size: 17px; font-weight: bold; border-radius: 10px; cursor: pointer; transition: 0.3s; font-family: 'Cairo'; text-decoration: none; display: inline-block; z-index: 10000; position: relative; pointer-events: auto !important; }
-        .btn:hover { background: var(--primary-hover); transform: translateY(-2px); }
-        .btn-green { background: #2e7d32; }
-        .btn-green:hover { background: #1b5e20; }
-        .btn-dark { background: #334155; }
-        .btn-dark:hover { background: #1e293b; }
-        .hidden { display: none !important; pointer-events: none !important; }
+        /* 4 بطاقات في صف واحد للصفوف (الثالث - الرابع - الخامس - السادس) */
+        .active-grid { 
+            display: grid; 
+            grid-template-columns: repeat(4, 1fr); 
+            gap: 12px; 
+        }
+        @media (max-width: 1100px) {
+            .active-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 600px) {
+            .active-grid { grid-template-columns: 1fr; }
+        }
+
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+        @media (max-width: 1100px) {
+            .games-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 600px) {
+            .games-grid { grid-template-columns: 1fr; }
+        }
+
+        .mini-board { 
+            background: #ffffff; 
+            border: 2px solid #cbd5e1; 
+            border-radius: 12px; 
+            padding: 12px; 
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03); 
+        }
+        .mini-board h3 { color: #1565c0; font-size: 14px; margin-bottom: 8px; text-align: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px; }
+
+        .school-champions-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 15px;
+            margin-bottom: 5px;
+        }
+        .champion-card {
+            background: linear-gradient(135deg, #fff9fb 0%, #fdf2f8 100%);
+            border: 2px solid var(--primary);
+            border-radius: 14px;
+            padding: 15px;
+            text-align: center;
+            box-shadow: 0 4px 12px rgba(216,27,96,0.08);
+        }
+        .champion-title { font-weight: 900; color: var(--primary); font-size: 15px; margin-bottom: 8px; }
+        .champion-name { font-size: 16px; font-weight: bold; color: #1e293b; }
+
+        /* جدول اللوحة التجميعية لنقاط جميع الألعاب */
+        .summary-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 10px;
+            border: 1px solid #cbd5e1;
+        }
+        .summary-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            background: #fff;
+            text-align: center;
+        }
+        .summary-table th {
+            background: #f8fafc;
+            color: var(--primary);
+            font-weight: 900;
+            padding: 10px 8px;
+            border-bottom: 2px solid #cbd5e1;
+            white-space: nowrap;
+        }
+        .summary-table td {
+            padding: 8px;
+            border-bottom: 1px solid #e2e8f0;
+            white-space: nowrap;
+        }
+        .summary-table tr:hover td { background: #fdf2f8; }
+        .total-badge {
+            background: #dcfce7;
+            color: #166534;
+            font-weight: 900;
+            padding: 3px 10px;
+            border-radius: 12px;
+            display: inline-block;
+        }
+
+        .back-container { text-align: center; margin-top: 10px; }
+        .back-link { display: inline-block; color: var(--primary); text-decoration: none; font-weight: bold; font-size: 15px; }
+        .back-link:hover { text-decoration: underline; }
+
+        footer.author-footer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            padding: 12px;
+            font-size: 13px;
+            color: #475569;
+            border-top: 1px solid #e2e8f0;
+            background: #ffffff;
+            font-weight: bold;
+            z-index: 1000;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.03);
+        }
+
+        .hidden { display: none !important; }
     </style>
 </head>
 <body>
 
-    <div class="game-container" id="gameContainer">
-        <!-- شاشة التعليمات -->
-        <div class="modal" id="instructionsModal">
-            <h1>🚀 تعليمات وقواعد سباق الصواريخ</h1>
-            <div class="instructions-box">
-                <ul>
-                    <li>⏱️ <b>زمن الجولة:</b> لديك <span id="ruleTime" style="color:var(--primary); font-weight:bold;">--</span> ثانية للإجابة على أكبر عدد من الأسئلة.</li>
-                    <li>🎯 <b>طريقة التصويب:</b> انقر على الشاشة لإطلاق شعاع الليزر المستقيم نحو النيازك بدقة!</li>
-                    <li>⭐ <b>النقاط:</b> كل إجابة صحيحة تمنحك <span id="rulePoints" style="color:#2e7d32; font-weight:bold;">--</span> نقطة.</li>
-                    <li>🔥 <b>مكافأة السلسلة:</b> الإجابة على <span id="ruleStreak" style="color:var(--primary); font-weight:bold;">--</span> أسئلة متتالية تمنحك وقتاً إضافياً!</li>
-                    <li>🚪 <b>الخروج المبكر:</b> في حال الخروج قبل نهاية الوقت يتم احتساب <b>نصف النقاط</b> فقط.</li>
-                </ul>
-            </div>
-            <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; pointer-events: auto;">
-                <button class="btn" type="button" onclick="startTheGameSession()">ابدأ التحدي الآن 🎮</button>
-                <a href="index.html" class="btn btn-dark">الرئيسية 🏠</a>
+    <header onclick="window.location.href='index.html'" title="العودة للرئيسية">
+        <h1>🏆 منصة فرسان جدول الضرب - لوحة الفرسان 🏠</h1>
+    </header>
+
+    <div class="container">
+        
+        <!-- أبطال التفعيل (المدرسة) -->
+        <div class="board-card">
+            <div class="board-title">🌟 أبطال التفعيل على مستوى المدرسة</div>
+            <div class="school-champions-grid">
+                <div class="champion-card">
+                    <div class="champion-title">الأكثر تفعيل في المدرسة لهذا الأسبوع 🏅</div>
+                    <div class="champion-name" id="schoolWeeklyChamp">جاري التحميل...</div>
+                </div>
+                <div class="champion-card">
+                    <div class="champion-title">الأكثر تفعيل في المدرسة لهذا الشهر 🏆</div>
+                    <div class="champion-name" id="schoolMonthlyChamp">جاري التحميل...</div>
+                </div>
             </div>
         </div>
 
-        <!-- شريط المعلومات HUD -->
-        <div class="hud">
-            <div>اللاعب: <span id="playerName">بطل</span> <button onclick="changeStudent()" style="background:#ef5350; color:white; border:none; padding:2px 6px; border-radius:4px; font-size:11px; cursor:pointer; margin-right:4px; font-family:'Cairo';">تبديل 🔄</button></div>
-            <div>⏱️ <span id="timeLeft">--</span>ث</div>
-            <div>🔥 <span id="streakCount">٠</span></div>
-            <div>⭐ <span id="scoreVal">٠</span></div>
-            <button class="exit-half-btn" type="button" onclick="exitEarlyWithHalfPoints()">خروج (نصف النقاط) 🚪</button>
-            <div class="bonus-float-msg" id="bonusMsg">+١٠ ثوانٍ! ⏱️</div>
+        <!-- فرسان التفعيل الأسبوعي -->
+        <div class="board-card">
+            <div class="board-title">⚡ فرسان التفعيل الأسبوعي (حسب الصفوف)</div>
+            <div class="board-subtitle" id="weeklyPeriodSubtitle">جاري تحديد الفترة...</div>
+            <div class="active-grid" id="weeklyActiveGridsContainer">
+                <p style="text-align: center; color: #666; grid-column: 1/-1;">جاري حساب النشاط الأسبوعي...</p>
+            </div>
         </div>
 
-        <!-- ساحة اللعب -->
-        <div class="arena" id="arenaBox" onmousemove="handleArenaMove(event)" onclick="handleArenaClick(event)">
-            <div class="question-box" id="questionDisplay">؟ × ؟</div>
-            <div class="rocket-ship" id="rocketShip">🚀</div>
+        <!-- فرسان التفعيل الشهري -->
+        <div class="board-card">
+            <div class="board-title">🌙 فرسان التفعيل الشهري (حسب الصفوف)</div>
+            <div class="board-subtitle" id="monthlyPeriodSubtitle">جاري تحديد الشهر...</div>
+            <div class="active-grid" id="monthlyActiveGridsContainer">
+                <p style="text-align: center; color: #666; grid-column: 1/-1;">جاري حساب النشاط الشهري...</p>
+            </div>
         </div>
 
-        <!-- شاشة النهاية -->
-        <div class="modal hidden" id="gameOverModal">
-            <h1>انتهى السباق! 🏆</h1>
-            <p id="finalScoreText">لقد جمعت ٠ نقطة</p>
-            <p id="saveStatus" style="color: var(--primary); font-size: 14px; margin-bottom: 10px;"></p>
-            
-            <div class="leaderboard-box">
-                <h3>🏆 لوحة الشرف (أعلى النقاط)</h3>
-                <div id="leaderboardList">جاري تحميل الأبطال...</div>
+        <!-- الصدارة العامة (مجموع نقاط جميع الجلسات في كل الألعاب) -->
+        <div class="board-card">
+            <div class="board-title">⚔️ أبطال الصدارة العامة (مجموع نقاط جميع الألعاب)</div>
+            <div class="rank-list" id="combinedList">
+                <div style="text-align:center; color:#666;">جاري تحميل أبطال الصدارة العامة...</div>
             </div>
+            <button class="more-btn hidden" id="moreCombined" onclick="toggleMore('combined')">عرض المزيد 👇</button>
+        </div>
 
-            <div style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; pointer-events: auto;">
-                <button class="btn" type="button" onclick="restartGame()">إعادة اللعب 🔄</button>
-                <a href="index.html" class="btn btn-green">الرئيسية 🏠</a>
+        <!-- لوحات صدارة الألعاب (مجموع الجلسات لكل لعبة) -->
+        <div class="board-card">
+            <div class="board-title">🎮 صدارة الألعاب التنافسية (مجموع نقاط الجلسات)</div>
+            <div class="games-grid">
+                
+                <div class="mini-board">
+                    <h3>🚀 صواريخ الفضاء</h3>
+                    <div class="rank-list" id="rocketList">
+                        <div style="text-align:center; color:#666; font-size:12px;">جاري التحميل...</div>
+                    </div>
+                    <button class="more-btn hidden" id="moreRocket" onclick="toggleMore('rocket')">عرض المزيد 👇</button>
+                </div>
+
+                <div class="mini-board">
+                    <h3>⛏️ منجم الذهب</h3>
+                    <div class="rank-list" id="mineList">
+                        <div style="text-align:center; color:#666; font-size:12px;">جاري التحميل...</div>
+                    </div>
+                    <button class="more-btn hidden" id="moreMine" onclick="toggleMore('mine')">عرض المزيد 👇</button>
+                </div>
+
+                <div class="mini-board">
+                    <h3>🧗‍♂️ الصعود نحو القمة</h3>
+                    <div class="rank-list" id="mountainList">
+                        <div style="text-align:center; color:#666; font-size:12px;">جاري التحميل...</div>
+                    </div>
+                    <button class="more-btn hidden" id="moreMountain" onclick="toggleMore('mountain')">عرض المزيد 👇</button>
+                </div>
+
+                <div class="mini-board">
+                    <h3>🐍 الحية والدرج</h3>
+                    <div class="rank-list" id="snakeList">
+                        <div style="text-align:center; color:#666; font-size:12px;">جاري التحميل...</div>
+                    </div>
+                    <button class="more-btn hidden" id="moreSnake" onclick="toggleMore('snake')">عرض المزيد 👇</button>
+                </div>
+
             </div>
+        </div>
+
+        <!-- اللوحة التجميعية الشاملة لنقاط جميع الجلسات ولكل لعبة -->
+        <div class="board-card">
+            <div class="board-title">📊 اللوحة التجميعية لنقاط الألعاب (مجموع الجلسات لكل طالب)</div>
+            <div class="board-subtitle">تجميع تلقائي لجميع الجلسات المكتملة ونصف نقاط الخروج المبكر في كل لعبة</div>
+            <div class="summary-table-wrap">
+                <table class="summary-table">
+                    <thead>
+                        <tr>
+                            <th>الترتيب</th>
+                            <th>اسم الطالب</th>
+                            <th>الصف</th>
+                            <th>🚀 الصواريخ</th>
+                            <th>⛏️ المنجم</th>
+                            <th>🧗‍♂️ القمة</th>
+                            <th>🐍 الحية والدرج</th>
+                            <th>عدد الجلسات</th>
+                            <th>🏆 المجموع الكلي</th>
+                        </tr>
+                    </thead>
+                    <tbody id="summaryTableBody">
+                        <tr><td colspan="9" style="color:#666; padding:12px;">جاري تجميع النقاط...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <button class="more-btn hidden" id="moreSummary" onclick="toggleSummaryMore()">عرض المزيد 👇</button>
+        </div>
+
+        <div class="back-container">
+            <a href="index.html" class="back-link">← العودة للرئيسية</a>
         </div>
     </div>
 
+    <footer class="author-footer">
+        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
+    </footer>
+
     <script>
-        let studentData = null;
-        try {
-            studentData = JSON.parse(localStorage.getItem('current_student'));
-        } catch (e) {
-            studentData = null;
-        }
+        const rankNames = ["المركز الأول", "المركز الثاني", "المركز الثالث", "المركز الرابع", "المركز الخامس", "المركز السادس", "المركز السابع", "المركز الثامن", "المركز التاسع", "المركز العاشر"];
 
-        if (!studentData || !studentData.name) {
-            alert('الرجاء اختيار اسمك والصف الدراسي أولاً للبدء!');
-            window.location.href = 'student.html';
-        } else {
-            document.getElementById('playerName').textContent = studentData.name;
-        }
+        let rawDataStore = { combined: [], rocket: [], mine: [], mountain: [], snake: [] };
+        let showAllState = { combined: false, rocket: false, mine: false, mountain: false, snake: false };
+        let summaryRowsStore = [];
+        let showAllSummary = false;
 
-        function changeStudent() {
-            if (isGameInProgress && !hasSavedResult && score > 0) {
-                if (!confirm('سيتم احتساب نصف النقاط المكتسبة عند الخروج الآن. هل تريد المتابعة؟')) return;
-                saveEarlyExitBeacon();
-            }
-            localStorage.removeItem('current_student');
-            window.location.href = 'student.html';
-        }
+        document.addEventListener('DOMContentLoaded', () => { fetchAllLeaderboards(); });
 
-        function playSound(type) {
+        async function fetchAllLeaderboards() {
             try {
-                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = audioCtx.createOscillator();
-                const gainNode = audioCtx.createGain();
-                osc.connect(gainNode);
-                gainNode.connect(audioCtx.destination);
+                const [rocketData, mineData, mountainData, snakeData] = await Promise.all([
+                    supabaseClient.from('rocket_scores').select('*'),
+                    supabaseClient.from('goldmine_scores').select('*'),
+                    supabaseClient.from('mountain_scores').select('*'),
+                    supabaseClient.from('snake_scores').select('*')
+                ]);
 
-                if (type === 'correct') {
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(400, audioCtx.currentTime);
-                    osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.15);
-                    gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
-                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
-                    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
-                } else if (type === 'wrong') {
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(180, audioCtx.currentTime);
-                    osc.frequency.linearRampToValueAtTime(100, audioCtx.currentTime + 0.2);
-                    gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
-                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
-                    osc.start(); osc.stop(audioCtx.currentTime + 0.25);
-                } else if (type === 'laser') {
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(600, audioCtx.currentTime);
-                    osc.frequency.exponentialRampToValueAtTime(150, audioCtx.currentTime + 0.1);
-                    gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
-                    gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
-                    osc.start(); osc.stop(audioCtx.currentTime + 0.1);
-                }
-            } catch (e) {}
-        }
+                let formatRecords = (dataList, gameKey) => {
+                    if (!dataList) return [];
+                    return dataList.map(i => ({
+                        student_name: String(i.student_name || '').trim(),
+                        cls: String(i.cls || 'غير مصنف').trim(),
+                        points: Number(i.points) || 0,
+                        game_key: gameKey,
+                        created_at: i.created_at ? new Date(i.created_at) : null
+                    })).filter(i => i.student_name && i.points > 0);
+                };
 
-        function toArabicNum(num) {
-            const arabicNumbers = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-            return String(num).replace(/\d/g, (d) => arabicNumbers[d]);
-        }
+                let rocketList = formatRecords(rocketData.data, 'rocket');
+                let mineList = formatRecords(mineData.data, 'mine');
+                let mountainList = formatRecords(mountainData.data, 'mountain');
+                let snakeList = formatRecords(snakeData.data, 'snake');
 
-        let customSettings = {
-            gameTime: 60,
-            correctPoints: 100,
-            wrongPenalty: 30,
-            streakCount: 5,
-            bonusTime: 10,
-            questionType: 'both'
-        };
+                // صدارة الألعاب التنافسية (جمع نقاط جميع الجلسات لكل لعبة)
+                renderGameList('rocket', rocketList);
+                renderGameList('mine', mineList);
+                renderGameList('mountain', mountainList);
+                renderGameList('snake', snakeList);
 
-        const defaultGradeTables = { 1: 3, 2: 5, 3: 7, 4: 10, 5: 12, 6: 12 };
+                // الصدارة العامة واللوحة التجميعية (جمع نقاط جميع الجلسات عبر كل الألعاب)
+                let allCombined = [...rocketList, ...mineList, ...mountainList, ...snakeList];
+                let studentSummaryMap = {};
 
-        async function loadCloudSettings() {
-            try {
-                const { data: rocketData } = await supabaseClient
-                    .from('game_settings')
-                    .select('value')
-                    .eq('key', 'rocket_settings')
-                    .single();
-
-                if (rocketData && rocketData.value) {
-                    customSettings = { ...customSettings, ...rocketData.value };
-                }
-            } catch (e) {}
-
-            document.getElementById('ruleTime').textContent = toArabicNum(customSettings.gameTime);
-            document.getElementById('rulePoints').textContent = toArabicNum(customSettings.correctPoints);
-            document.getElementById('ruleStreak').textContent = toArabicNum(customSettings.streakCount);
-            document.getElementById('timeLeft').textContent = toArabicNum(customSettings.gameTime);
-        }
-
-        loadCloudSettings();
-
-        let score = 0, timeLeft = customSettings.gameTime, streak = 0;
-        let timerInterval = null, gameLoopInterval = null;
-        let currentCorrectAnswer = 0, maxTable = 10, asteroids = [];
-        let currentFactor1 = 1, currentFactor2 = 1;
-        let correctCount = 0, wrongCount = 0, totalQuestions = 0;
-        let tableStatsMap = {};
-        let isGameInProgress = false;
-        let hasSavedResult = false;
-
-        function resetSessionTracking() {
-            correctCount = 0;
-            wrongCount = 0;
-            totalQuestions = 0;
-            tableStatsMap = {};
-            for (let t = 1; t <= 12; t++) {
-                tableStatsMap[t] = { correct: 0, wrong: 0 };
-            }
-        }
-
-        function recordTableOutcome(f1, f2, isCorrect) {
-            const largerTable = Math.max(parseInt(f1, 10) || 1, parseInt(f2, 10) || 1);
-            if (largerTable >= 1 && largerTable <= 12) {
-                if (!tableStatsMap[largerTable]) tableStatsMap[largerTable] = { correct: 0, wrong: 0 };
-                if (isCorrect) tableStatsMap[largerTable].correct += 1;
-                else tableStatsMap[largerTable].wrong += 1;
-            }
-        }
-
-        async function startTheGameSession() {
-            await loadCloudSettings();
-            document.getElementById('instructionsModal').classList.add('hidden');
-            await initGameSettings();
-        }
-
-        async function initGameSettings() {
-            const cls = String(studentData.cls || '').trim();
-            const firstDigitMatch = cls.match(/\d/);
-            const gradeNum = firstDigitMatch ? parseInt(firstDigitMatch[0], 10) : 5;
-            maxTable = defaultGradeTables[gradeNum] || 12;
-
-            try {
-                const { data: configData } = await supabaseClient
-                    .from('stage_configs')
-                    .select('max_table')
-                    .eq('stage', gradeNum)
-                    .single();
-                if (configData && configData.max_table) {
-                    maxTable = parseInt(configData.max_table, 10);
-                }
-            } catch (e) {}
-
-            startGameEngine();
-        }
-
-        function startGameEngine() {
-            score = 0; timeLeft = customSettings.gameTime; streak = 0;
-            isGameInProgress = true;
-            hasSavedResult = false;
-            resetSessionTracking();
-            updateHUD();
-            document.getElementById('gameOverModal').classList.add('hidden');
-            
-            asteroids.forEach(ast => ast.element.remove());
-            asteroids = [];
-
-            generateNewWave();
-
-            if (timerInterval) clearInterval(timerInterval);
-            timerInterval = setInterval(() => {
-                timeLeft--;
-                updateHUD();
-                if (timeLeft <= 0) {
-                    clearInterval(timerInterval);
-                    clearInterval(gameLoopInterval);
-                    endGame(false);
-                }
-            }, 1000);
-
-            if (gameLoopInterval) clearInterval(gameLoopInterval);
-            gameLoopInterval = setInterval(updatePhysics, 30);
-        }
-
-        function updateHUD() {
-            document.getElementById('scoreVal').textContent = toArabicNum(score);
-            document.getElementById('timeLeft').textContent = toArabicNum(timeLeft);
-            document.getElementById('streakCount').textContent = toArabicNum(streak);
-        }
-
-        function showBonusMessage() {
-            const msg = document.getElementById('bonusMsg');
-            msg.textContent = `+${toArabicNum(customSettings.bonusTime)} ثوانٍ! ⏱️`;
-            msg.classList.add('show');
-            setTimeout(() => msg.classList.remove('show'), 2000);
-        }
-
-        function resolveQuestionMode(qMode) {
-            if (qMode === 'missing' || qMode === 'missing_factor') return 'missing';
-            if (qMode === 'product') return 'product';
-            return Math.random() > 0.5 ? 'missing' : 'product';
-        }
-
-        function generateNewWave() {
-            asteroids.forEach(ast => ast.element.remove());
-            asteroids = [];
-
-            const limit = Math.max(1, parseInt(maxTable, 10) || 12);
-            let num1 = Math.floor(Math.random() * limit) + 1;
-            let num2 = Math.floor(Math.random() * limit) + 1;
-            currentFactor1 = num1;
-            currentFactor2 = num2;
-            let total = num1 * num2;
-
-            let chosenType = resolveQuestionMode(customSettings.questionType || 'both');
-
-            if (chosenType === 'missing') {
-                let missingPos = Math.random() > 0.5 ? 1 : 2;
-                if (missingPos === 1) {
-                    currentCorrectAnswer = num1;
-                    document.getElementById('questionDisplay').textContent = `؟ × ${toArabicNum(num2)} = ${toArabicNum(total)}`;
-                } else {
-                    currentCorrectAnswer = num2;
-                    document.getElementById('questionDisplay').textContent = `${toArabicNum(num1)} × ؟ = ${toArabicNum(total)}`;
-                }
-            } else {
-                currentCorrectAnswer = total;
-                document.getElementById('questionDisplay').textContent = `${toArabicNum(num1)} × ${toArabicNum(num2)} = ؟`;
-            }
-
-            let options = [currentCorrectAnswer];
-            while (options.length < 3) {
-                let wrong = currentCorrectAnswer + (Math.floor(Math.random() * 11) - 5);
-                if (wrong > 0 && !options.includes(wrong)) options.push(wrong);
-            }
-            options.sort(() => Math.random() - 0.5);
-
-            const arena = document.getElementById('arenaBox');
-            const arenaWidth = arena.clientWidth || 500;
-
-            options.forEach((opt, index) => {
-                let astEl = document.createElement('div');
-                astEl.className = 'falling-asteroid';
-                astEl.textContent = toArabicNum(opt);
-                
-                let startX = 40 + (index * (arenaWidth / 3.3));
-                let startY = 80 + (Math.random() * 80);
-                
-                astEl.style.left = startX + 'px';
-                astEl.style.top = startY + 'px';
-                arena.appendChild(astEl);
-
-                asteroids.push({
-                    element: astEl, x: startX, y: startY,
-                    vx: (Math.random() - 0.5) * 2, vy: 0.7 + Math.random() * 0.7,
-                    value: opt
+                allCombined.forEach(item => {
+                    let key = item.student_name + '_' + item.cls;
+                    if (!studentSummaryMap[key]) {
+                        studentSummaryMap[key] = {
+                            student_name: item.student_name,
+                            cls: item.cls,
+                            rocket: 0,
+                            mine: 0,
+                            mountain: 0,
+                            snake: 0,
+                            sessions: 0,
+                            points: 0
+                        };
+                    }
+                    studentSummaryMap[key][item.game_key] += item.points;
+                    studentSummaryMap[key].points += item.points;
+                    studentSummaryMap[key].sessions += 1;
                 });
-            });
+
+                let combinedArr = Object.values(studentSummaryMap).sort((a, b) => b.points - a.points);
+                
+                rawDataStore.combined = combinedArr;
+                renderListUI('combined', combinedArr);
+
+                summaryRowsStore = combinedArr;
+                renderSummaryTable();
+
+                // حساب التفعيل الأسبوعي والشهري
+                processPeriodicActivation(allCombined);
+
+            } catch (err) { console.error("Error loading leaderboards:", err); }
         }
 
-        function updatePhysics() {
-            const arena = document.getElementById('arenaBox');
-            const arenaWidth = arena.clientWidth || 500;
-            const arenaHeight = arena.clientHeight || 600;
+        function renderSummaryTable() {
+            const tbody = document.getElementById('summaryTableBody');
+            const moreBtn = document.getElementById('moreSummary');
 
-            asteroids.forEach(ast => {
-                ast.x += ast.vx; ast.y += ast.vy;
-                if (ast.x < 10 || ast.x > arenaWidth - 85) ast.vx *= -1;
-                if (ast.y > arenaHeight - 120) {
-                    ast.y = 70; ast.x = Math.random() * (arenaWidth - 100);
-                }
-                ast.element.style.left = ast.x + 'px';
-                ast.element.style.top = ast.y + 'px';
-            });
-        }
-
-        function handleArenaMove(e) {
-            const arena = document.getElementById('arenaBox');
-            const rect = arena.getBoundingClientRect();
-            const mouseX = e.clientX - rect.left;
-            const mouseY = e.clientY - rect.top;
-
-            const rocketShip = document.getElementById('rocketShip');
-            const rocketRect = rocketShip.getBoundingClientRect();
-            const startX = (rocketRect.left + rocketRect.right) / 2 - rect.left;
-            const startY = arena.clientHeight - 30;
-
-            let angle = Math.atan2(mouseX - startX, startY - mouseY) * (180 / Math.PI);
-            angle = Math.max(-90, Math.min(90, angle));
-            rocketShip.style.transform = `translateX(-50%) rotate(${angle}deg)`;
-        }
-
-        function checkRayIntersectsAsteroid(startX, startY, clickX, clickY, ast) {
-            let astCenterX = ast.x + 37.5;
-            let astCenterY = ast.y + 37.5;
-            let radius = 40;
-
-            let dx = clickX - startX;
-            let dy = clickY - startY;
-            let len = Math.hypot(dx, dy);
-            if (len === 0) return false;
-            let dirX = dx / len;
-            let dirY = dy / len;
-
-            let fX = astCenterX - startX;
-            let fY = astCenterY - startY;
-
-            let projection = fX * dirX + fY * dirY;
-            if (projection < 0) return false;
-
-            let closestX = startX + projection * dirX;
-            let closestY = startY + projection * dirY;
-
-            let distToCenter = Math.hypot(astCenterX - closestX, astCenterY - closestY);
-            return distToCenter <= radius;
-        }
-
-        function handleArenaClick(e) {
-            if (!isGameInProgress) return;
-            playSound('laser');
-            const arena = document.getElementById('arenaBox');
-            const rect = arena.getBoundingClientRect();
-            const clickX = e.clientX - rect.left;
-            const clickY = e.clientY - rect.top;
-
-            const rocketShip = document.getElementById('rocketShip');
-            const rocketRect = rocketShip.getBoundingClientRect();
-            const startX = (rocketRect.left + rocketRect.right) / 2 - rect.left;
-            const startY = arena.clientHeight - 30;
-
-            let targetAst = null;
-            let minDistanceToRocket = 99999;
-
-            asteroids.forEach(ast => {
-                if (checkRayIntersectsAsteroid(startX, startY, clickX, clickY, ast)) {
-                    let astCenterX = ast.x + 37.5;
-                    let astCenterY = ast.y + 37.5;
-                    let distToRocket = Math.hypot(astCenterX - startX, astCenterY - startY);
-                    if (distToRocket < minDistanceToRocket) {
-                        minDistanceToRocket = distToRocket;
-                        targetAst = ast;
-                    }
-                }
-            });
-
-            let endX, endY;
-            if (targetAst) {
-                endX = targetAst.x + 37.5;
-                endY = targetAst.y + 37.5;
-            } else {
-                let angleRad = Math.atan2(clickX - startX, startY - clickY);
-                endX = startX + Math.sin(angleRad) * 1200;
-                endY = startY - Math.cos(angleRad) * 1200;
-            }
-
-            let angle = Math.atan2(endX - startX, startY - endY) * (180 / Math.PI);
-            angle = Math.max(-90, Math.min(90, angle));
-            rocketShip.style.transform = `translateX(-50%) rotate(${angle}deg)`;
-
-            let length = Math.hypot(endX - startX, endY - startY);
-
-            const laser = document.createElement('div');
-            laser.className = 'laser-beam';
-            laser.style.height = length + 'px';
-            laser.style.left = startX + 'px';
-            laser.style.bottom = '45px';
-            laser.style.transform = `rotate(${angle}deg)`;
-            
-            arena.appendChild(laser);
-            setTimeout(() => laser.remove(), 200);
-
-            if (targetAst) {
-                checkAnswer(targetAst.value);
-            } else {
-                updateHUD();
-            }
-        }
-
-        function checkAnswer(selectedOpt) {
-            if (!isGameInProgress) return;
-            totalQuestions++;
-            if (selectedOpt === currentCorrectAnswer) {
-                correctCount++;
-                recordTableOutcome(currentFactor1, currentFactor2, true);
-                playSound('correct');
-                score += customSettings.correctPoints + (streak * 10);
-                streak++;
-
-                if (streak > 0 && streak % customSettings.streakCount === 0) {
-                    timeLeft += customSettings.bonusTime;
-                    showBonusMessage();
-                }
-                generateNewWave();
-            } else {
-                wrongCount++;
-                recordTableOutcome(currentFactor1, currentFactor2, false);
-                playSound('wrong');
-                score = Math.max(0, score - customSettings.wrongPenalty);
-                streak = 0;
-            }
-            updateHUD();
-        }
-
-        async function saveSessionAndTableStats(finalPoints) {
-            const cprVal = String(studentData.cpr || studentData.id || studentData.name);
-            const clsVal = String(studentData.cls || '');
-            const nameVal = String(studentData.name || '');
-
-            try {
-                const { data: sessionRow, error: sessErr } = await supabaseClient
-                    .from('student_sessions')
-                    .insert([{
-                        cpr: cprVal,
-                        student_name: nameVal,
-                        cls: clsVal,
-                        game_key: 'rocket',
-                        correct_count: correctCount,
-                        wrong_count: wrongCount,
-                        total_questions: totalQuestions,
-                        score: finalPoints
-                    }])
-                    .select('id')
-                    .single();
-
-                if (sessErr) return;
-
-                const sessionId = sessionRow ? sessionRow.id : null;
-                const statsRows = [];
-                for (let t = 1; t <= 12; t++) {
-                    const st = tableStatsMap[t] || { correct: 0, wrong: 0 };
-                    if (st.correct > 0 || st.wrong > 0) {
-                        statsRows.push({
-                            session_id: sessionId,
-                            cpr: cprVal,
-                            student_name: nameVal,
-                            cls: clsVal,
-                            game_key: 'rocket',
-                            multiplication_table: t,
-                            correct_count: st.correct,
-                            wrong_count: st.wrong
-                        });
-                    }
-                }
-
-                if (statsRows.length > 0) {
-                    await supabaseClient.from('student_table_stats').insert(statsRows);
-                }
-            } catch (e) {}
-        }
-
-        async function exitEarlyWithHalfPoints() {
-            if (!isGameInProgress || hasSavedResult) {
-                window.location.href = 'index.html';
+            if (summaryRowsStore.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" style="color:#666; padding:12px;">لا توجد نقاط مسجلة حتى الآن.</td></tr>';
+                moreBtn.classList.add('hidden');
                 return;
             }
-            if (!confirm('هل تريد الخروج قبل انتهاء الوقت؟ سيتم احتساب نصف النقاط المكتسبة فقط.')) return;
-            clearInterval(timerInterval);
-            clearInterval(gameLoopInterval);
-            await endGame(true);
-            window.location.href = 'index.html';
-        }
 
-        function saveEarlyExitBeacon() {
-            if (!isGameInProgress || hasSavedResult || score <= 0 || !studentData) return;
-            hasSavedResult = true;
-            isGameInProgress = false;
-            const halfScore = Math.floor(score / 2);
-            const cprVal = String(studentData.cpr || studentData.id || studentData.name);
-            const headers = {
-                'apikey': SUPABASE_KEY,
-                'Authorization': `Bearer ${SUPABASE_KEY}`,
-                'Content-Type': 'application/json',
-                'Prefer': 'return=minimal'
-            };
-            fetch(`${SUPABASE_URL}/rest/v1/rocket_scores`, {
-                method: 'POST',
-                headers,
-                keepalive: true,
-                body: JSON.stringify([{
-                    student_name: studentData.name,
-                    cls: studentData.cls,
-                    points: halfScore,
-                    weekly_points: halfScore
-                }])
-            }).catch(() => {});
-            fetch(`${SUPABASE_URL}/rest/v1/student_sessions`, {
-                method: 'POST',
-                headers,
-                keepalive: true,
-                body: JSON.stringify([{
-                    cpr: cprVal,
-                    student_name: studentData.name,
-                    cls: String(studentData.cls || ''),
-                    game_key: 'rocket',
-                    correct_count: correctCount,
-                    wrong_count: wrongCount,
-                    total_questions: totalQuestions,
-                    score: halfScore
-                }])
-            }).catch(() => {});
-        }
+            const limit = showAllSummary ? Math.min(30, summaryRowsStore.length) : Math.min(10, summaryRowsStore.length);
+            let html = '';
 
-        window.addEventListener('pagehide', saveEarlyExitBeacon);
+            for (let i = 0; i < limit; i++) {
+                const r = summaryRowsStore[i];
+                const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1);
+                html += `
+                    <tr>
+                        <td><b>${medal}</b></td>
+                        <td style="font-weight:bold;">${r.student_name}</td>
+                        <td>${r.cls}</td>
+                        <td>${r.rocket}</td>
+                        <td>${r.mine}</td>
+                        <td>${r.mountain}</td>
+                        <td>${r.snake}</td>
+                        <td>${r.sessions}</td>
+                        <td><span class="total-badge">${r.points} نقطة</span></td>
+                    </tr>
+                `;
+            }
 
-        async function endGame(isEarlyExit = false) {
-            if (hasSavedResult) return;
-            hasSavedResult = true;
-            isGameInProgress = false;
+            tbody.innerHTML = html;
 
-            const finalScore = isEarlyExit ? Math.floor(score / 2) : score;
-
-            document.getElementById('gameOverModal').classList.remove('hidden');
-            document.getElementById('finalScoreText').textContent = isEarlyExit
-                ? `خرجت مبكراً يا ${studentData.name}! تم احتساب نصف النقاط: ${toArabicNum(finalScore)} نقطة.`
-                : `أحسنت يا ${studentData.name}! لقد جمعت ${toArabicNum(finalScore)} نقطة.`;
-            document.getElementById('saveStatus').textContent = 'جاري حفظ النتيجة في السحابة...';
-
-            try {
-                const { error } = await supabaseClient.from('rocket_scores').insert([{
-                    student_name: studentData.name,
-                    cls: studentData.cls,
-                    points: finalScore,
-                    weekly_points: finalScore
-                }]);
-
-                if (error) throw error;
-                await saveSessionAndTableStats(finalScore);
-                document.getElementById('saveStatus').textContent = '✅ تم حفظ النتيجة بنجاح في السحابة!';
-                loadLeaderboardInModal();
-            } catch (err) {
-                document.getElementById('saveStatus').textContent = '⚠️ حدث خطأ أثناء الحفظ بالسحابة.';
+            if (summaryRowsStore.length > 10) {
+                moreBtn.classList.remove('hidden');
+                moreBtn.textContent = showAllSummary ? 'إخفاء 👆' : 'عرض المزيد 👇';
+            } else {
+                moreBtn.classList.add('hidden');
             }
         }
 
-        async function loadLeaderboardInModal() {
-            const lbList = document.getElementById('leaderboardList');
-            lbList.innerHTML = 'جاري التحميل...';
-            try {
-                const { data, error } = await supabaseClient
-                    .from('rocket_scores')
-                    .select('student_name, points')
-                    .order('points', { ascending: false })
-                    .limit(5);
+        function toggleSummaryMore() {
+            showAllSummary = !showAllSummary;
+            renderSummaryTable();
+        }
 
-                if (error) throw error;
-                if (!data || data.length === 0) {
-                    lbList.innerHTML = 'لا توجد نتائج مسجلة.';
-                    return;
+        function processPeriodicActivation(allRecords) {
+            let now = new Date();
+            
+            let currentDayOfWeek = now.getDay();
+            let startOfWeek = new Date(now);
+            startOfWeek.setDate(now.getDate() - currentDayOfWeek);
+            startOfWeek.setHours(0, 0, 0, 0);
+
+            let endOfWeek = new Date(startOfWeek);
+            endOfWeek.setDate(startOfWeek.getDate() + 6);
+            endOfWeek.setHours(23, 59, 59, 999);
+
+            let formatDate = (d) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+            document.getElementById('weeklyPeriodSubtitle').textContent = `(الفترة من ${formatDate(startOfWeek)} إلى ${formatDate(endOfWeek)})`;
+
+            let currentMonth = now.getMonth();
+            let currentYear = now.getFullYear();
+
+            const monthNamesArabic = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+            document.getElementById('monthlyPeriodSubtitle').textContent = `(شهر: ${monthNamesArabic[currentMonth]} ${currentYear} - مجموع النقاط والمرات)`;
+
+            let weeklyMap = {};
+            let monthlyMap = {};
+
+            allRecords.forEach(item => {
+                let d = item.created_at;
+                let key = item.student_name + '_' + item.cls;
+
+                if (d && d >= startOfWeek && d <= endOfWeek) {
+                    if (!weeklyMap[key]) weeklyMap[key] = { student_name: item.student_name, cls: item.cls, totalPoints: 0, count: 0 };
+                    weeklyMap[key].totalPoints += item.points;
+                    weeklyMap[key].count += 1;
                 }
 
-                lbList.innerHTML = '';
-                data.forEach((row, index) => {
-                    let medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : '⭐';
-                    lbList.innerHTML += `
-                        <div class="lb-row">
-                            <span>${medal} ${row.student_name}</span>
-                            <span><b>${toArabicNum(row.points || 0)}</b> نقطة</span>
-                        </div>
-                    `;
-                });
-            } catch (err) {
-                lbList.innerHTML = 'تعذر تحميل لوحة الصدارة.';
+                if (d && d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
+                    if (!monthlyMap[key]) monthlyMap[key] = { student_name: item.student_name, cls: item.cls, totalPoints: 0, count: 0 };
+                    monthlyMap[key].totalPoints += item.points;
+                    monthlyMap[key].count += 1;
+                }
+            });
+
+            let evaluateAndSort = (mapObj) => {
+                return Object.values(mapObj).map(u => ({
+                    student_name: u.student_name,
+                    cls: u.cls,
+                    points: u.totalPoints,
+                    count: u.count,
+                    customScore: u.totalPoints + (u.count * 50)
+                })).sort((a, b) => b.customScore - a.customScore);
+            };
+
+            let weeklyArr = evaluateAndSort(weeklyMap);
+            let monthlyArr = evaluateAndSort(monthlyMap);
+
+            document.getElementById('schoolWeeklyChamp').textContent = weeklyArr.length > 0 ? `${weeklyArr[0].student_name} (${weeklyArr[0].cls})` : 'لا توجد بيانات لهذا الأسبوع';
+            document.getElementById('schoolMonthlyChamp').textContent = monthlyArr.length > 0 ? `${monthlyArr[0].student_name} (${monthlyArr[0].cls})` : 'لا توجد بيانات هذا الشهر';
+
+            renderGradeActivationGrids(weeklyArr, 'weeklyActiveGridsContainer');
+            renderGradeActivationGrids(monthlyArr, 'monthlyActiveGridsContainer');
+        }
+
+        function renderGradeActivationGrids(dataArr, containerId) {
+            let gradeGroups = { 
+                '3': { title: '⭐️ الصف الثالث', students: [] },
+                '4': { title: '⭐️ الصف الرابع', students: [] }, 
+                '5': { title: '⭐️ الصف الخامس', students: [] },
+                '6': { title: '⭐️ الصف السادس', students: [] } 
+            };
+
+            dataArr.forEach(item => {
+                let clsStr = String(item.cls).trim();
+                let digitMatch = clsStr.match(/\d/);
+                let prefix = digitMatch ? digitMatch[0] : '';
+                if (gradeGroups[prefix]) {
+                    gradeGroups[prefix].students.push(item);
+                }
+            });
+
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+
+            ['3', '4', '5', '6'].forEach(key => {
+                let group = gradeGroups[key];
+                let studentsArr = group.students;
+
+                let miniHTML = `<div class="mini-board"><h3>${group.title}</h3><div class="rank-list">`;
+                if (studentsArr.length === 0) {
+                    miniHTML += `<div style="text-align:center; color:#666; padding:6px; font-size:11px;">لا توجد نشاطات مسجلة لهذه الفترة</div>`;
+                } else {
+                    studentsArr.slice(0, 5).forEach((st, idx) => {
+                        let rankStr = rankNames[idx] || `المركز ${idx + 1}`;
+                        miniHTML += `
+                            <div class="rank-item">
+                                <span><b>${rankStr}</b>: ${st.student_name} (${st.cls})</span>
+                                <span style="color:var(--primary); font-weight:bold; font-size:11px;">${st.points} ن | ${st.count} مرات</span>
+                            </div>`;
+                    });
+                }
+                miniHTML += `</div></div>`;
+                container.innerHTML += miniHTML;
+            });
+        }
+
+        function renderGameList(gameKey, list) {
+            let sumMap = {};
+            list.forEach(item => {
+                let pts = item.points || 0;
+                if (pts <= 0) return;
+                let key = item.student_name + '_' + item.cls;
+                if (!sumMap[key]) {
+                    sumMap[key] = {
+                        student_name: item.student_name,
+                        cls: item.cls,
+                        points: 0,
+                        sessions: 0
+                    };
+                }
+                sumMap[key].points += pts;
+                sumMap[key].sessions += 1;
+            });
+            let sortedArr = Object.values(sumMap).sort((a, b) => b.points - a.points);
+            rawDataStore[gameKey] = sortedArr;
+            renderListUI(gameKey, sortedArr);
+        }
+
+        function renderListUI(gameKey, dataArr) {
+            const container = document.getElementById(gameKey + 'List');
+            const moreBtn = document.getElementById('more' + capitalize(gameKey));
+            
+            if (dataArr.length === 0) {
+                container.innerHTML = '<div style="text-align:center; color:#666; padding:8px; font-size:11px;">لا توجد نتائج مسجلة.</div>';
+                if(moreBtn) moreBtn.classList.add('hidden');
+                return;
+            }
+
+            let maxDisplayLimit = showAllState[gameKey] ? Math.min(10, dataArr.length) : Math.min(5, dataArr.length);
+            let html = '';
+
+            for (let i = 0; i < maxDisplayLimit; i++) {
+                let row = dataArr[i];
+                let rankText = rankNames[i] || (i + 1);
+                let topClass = i === 0 ? 'top-1' : i === 1 ? 'top-2' : i === 2 ? 'top-3' : '';
+                let sessionsBadge = row.sessions ? ` (${row.sessions} ج)` : '';
+
+                html += `
+                    <div class="rank-item ${topClass}">
+                        <span><b>${rankText}</b>: ${row.student_name} (${row.cls})</span>
+                        <span style="color: #2e7d32; font-weight: bold; font-size:11px;">${row.points} ن${sessionsBadge}</span>
+                    </div>
+                `;
+            }
+
+            container.innerHTML = html;
+
+            if (dataArr.length > 5) {
+                moreBtn.classList.remove('hidden');
+                moreBtn.textContent = showAllState[gameKey] ? 'إخفاء 👆' : 'المزيد 👇';
+            } else {
+                moreBtn.classList.add('hidden');
             }
         }
 
-        function restartGame() {
-            document.getElementById('instructionsModal').classList.add('hidden');
-            startGameEngine();
+        function toggleMore(gameKey) {
+            showAllState[gameKey] = !showAllState[gameKey];
+            renderListUI(gameKey, rawDataStore[gameKey]);
+        }
+
+        function capitalize(s) {
+            return s.charAt(0).toUpperCase() + s.slice(1);
         }
     </script>
 </body>
