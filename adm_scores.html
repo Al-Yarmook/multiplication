@@ -35,7 +35,7 @@
         .form-row { display: flex; gap: 15px; margin-bottom: 15px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
         select, input[type="date"] { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-family: 'Cairo'; max-width: 250px; }
         
-        .active-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; margin-top: 15px; }
+        .active-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 15px; margin-top: 15px; }
         .mini-board { background: #f8fafc; border: 2px solid #cbd5e1; border-radius: 12px; padding: 15px; }
         .mini-board h3 { color: #1565c0; font-size: 15px; margin-bottom: 10px; text-align: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 5px; }
         .rank-list { display: flex; flex-direction: column; gap: 6px; }
@@ -46,6 +46,9 @@
         .champion-card { background: linear-gradient(135deg, #fff9fb 0%, #fdf2f8 100%); border: 2px solid var(--primary); border-radius: 14px; padding: 15px; text-align: center; box-shadow: 0 4px 12px rgba(216,27,96,0.08); }
         .champion-title { font-weight: 900; color: var(--primary); font-size: 14px; margin-bottom: 8px; }
         .champion-name { font-size: 16px; font-weight: bold; color: #1e293b; }
+
+        .admin-week-box { background: #fdf2f8; border: 1.5px solid #f472b6; border-radius: 12px; padding: 14px 16px; margin-bottom: 15px; }
+        .admin-week-title { font-size: 14px; font-weight: 900; color: #9d174d; margin-bottom: 10px; }
 
         .hidden { display: none !important; }
         footer.author-footer { text-align: center; padding: 15px; color: #64748b; font-weight: bold; margin-top: 20px; }
@@ -59,8 +62,41 @@
             <button class="btn btn-red" onclick="logout()">تسجيل الخروج 🚪</button>
         </header>
 
-        <!-- مكان ظهور شريط التنقل العلوي الموحد -->
         <div id="admin-nav-container"></div>
+
+        <!-- إعداد فترة الأسبوع الديناميكية (للمدير فقط) -->
+        <div class="section-card hidden" id="adminWeekConfigCard">
+            <div class="admin-week-box" style="margin-bottom:0;">
+                <div class="admin-week-title">🗓️ ضبط فترة الأسبوع المدرسية ديناميكياً (خاص بالمدير فقط — يطبق على المنصة بالكامل)</div>
+                <div class="form-row" style="margin-bottom:0; justify-content:flex-start; gap:15px;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <label for="weekStartDaySelect" style="font-weight:700; font-size:13px;">بداية الأسبوع (من يوم):</label>
+                        <select id="weekStartDaySelect" onchange="saveWeekConfigToCloud()" style="max-width:170px;">
+                            <option value="0">الأحد</option>
+                            <option value="1">الاثنين</option>
+                            <option value="2">الثلاثاء</option>
+                            <option value="3">الأربعاء</option>
+                            <option value="4">الخميس</option>
+                            <option value="5" selected>الجمعة</option>
+                            <option value="6">السبت</option>
+                        </select>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <label for="weekEndDaySelect" style="font-weight:700; font-size:13px;">نهاية الأسبوع (إلى يوم):</label>
+                        <select id="weekEndDaySelect" onchange="saveWeekConfigToCloud()" style="max-width:170px;">
+                            <option value="0">الأحد</option>
+                            <option value="1">الاثنين</option>
+                            <option value="2">الثلاثاء</option>
+                            <option value="3">الأربعاء</option>
+                            <option value="4" selected>الخميس</option>
+                            <option value="5">الجمعة</option>
+                            <option value="6">السبت</option>
+                        </select>
+                    </div>
+                    <span id="weekConfigStatus" style="font-size:12px; font-weight:700; color:#15803d;"></span>
+                </div>
+            </div>
+        </div>
 
         <!-- قسم لوحات الشرف والأوسمة مع فلتر الأسابيع السابقة -->
         <div class="section-card">
@@ -88,7 +124,6 @@
 
             <div id="periodDisplayInfo" style="text-align: center; font-weight: bold; color: #64748b; margin-bottom: 15px; font-size: 13px;"></div>
 
-            <!-- أبطال المدرسة -->
             <div class="school-champions-grid">
                 <div class="champion-card">
                     <div class="champion-title">🏅 الأكثر تفعيل في المدرسة (هذا الأسبوع)</div>
@@ -100,13 +135,11 @@
                 </div>
             </div>
 
-            <!-- فرسان التفعيل الأسبوعي حسب الصفوف -->
             <h3 style="color: #1565c0; font-size: 16px; margin-top: 20px; margin-bottom: 5px;">⚡ فرسان التفعيل الأسبوعي (للفترة المحددة)</h3>
             <div class="active-grid" id="weeklyActiveGridsContainer">
                 <p style="text-align: center; color: #666; grid-column: 1/-1;">جاري التحميل...</p>
             </div>
 
-            <!-- فرسان التفعيل الشهري حسب الصفوف -->
             <h3 style="color: #1565c0; font-size: 16px; margin-top: 25px; margin-bottom: 5px;">🌙 فرسان التفعيل الشهري (الشهر الميلادي الحالي)</h3>
             <div class="active-grid" id="monthlyActiveGridsContainer">
                 <p style="text-align: center; color: #666; grid-column: 1/-1;">جاري التحميل...</p>
@@ -160,7 +193,6 @@
         إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
     </footer>
 
-    <!-- استدعاء ملف القائمة الموحدة -->
     <script src="navbar.js"></script>
 
     <script>
@@ -168,12 +200,26 @@
         let teacherClassesFromCloud = [];
         const rankNames = ["المركز الأول", "المركز الثاني", "المركز الثالث", "المركز الرابع", "المركز الخامس", "المركز السادس", "المركز السابع", "المركز الثامن", "المركز التاسع", "المركز العاشر"];
 
+        let weekConfig = {
+            startDay: 5, // الجمعة افتراضياً (0=الأحد ... 5=الجمعة، 6=السبت)
+            endDay: 4    // الخميس افتراضياً
+        };
+
+        function isAdminUser() {
+            const roleVal = currentUser ? String(currentUser.role || '').trim().toLowerCase() : '';
+            return roleVal === 'admin' || roleVal === 'مدير' || roleVal === 'administrator';
+        }
+
         if(!currentUser) { 
             window.location.href = 'staff.html'; 
         } else {
             const roleVal = String(currentUser.role || 'Teacher').trim().toLowerCase();
-            const roleName = (roleVal === 'admin' || roleVal === 'مدير') ? 'مدير النظام' : (roleVal === 'supervisor' || roleVal === 'مشرف') ? 'مشرف' : 'معلم';
+            const roleName = isAdminUser() ? 'مدير النظام' : (roleVal === 'supervisor' || roleVal === 'مشرف') ? 'مشرف' : 'معلم';
             document.getElementById('welcomeTitle').textContent = `درجات الطلاب والأوسمة (${currentUser.name || 'مستخدم'} - ${roleName})`;
+
+            if (isAdminUser()) {
+                document.getElementById('adminWeekConfigCard').classList.remove('hidden');
+            }
 
             if(roleVal === 'teacher' || roleVal === 'معلم') {
                 document.querySelectorAll('.role-admin-sup').forEach(el => el.classList.add('hidden'));
@@ -185,10 +231,89 @@
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
+            await loadWeekConfigFromCloud();
             await fetchTeacherAssignedClasses();
             loadScores();
             loadBadgesData();
         });
+
+        async function loadWeekConfigFromCloud() {
+            try {
+                const { data } = await supabaseClient
+                    .from('settings')
+                    .select('week_start_day, week_end_day')
+                    .eq('key', 'global_report_settings')
+                    .limit(1);
+
+                if (data && data.length > 0) {
+                    const s = data[0];
+                    if (s.week_start_day !== undefined && s.week_start_day !== null) {
+                        weekConfig.startDay = parseInt(s.week_start_day, 10);
+                    }
+                    if (s.week_end_day !== undefined && s.week_end_day !== null) {
+                        weekConfig.endDay = parseInt(s.week_end_day, 10);
+                    }
+                }
+            } catch (err) {
+                console.log('استخدام إعداد الأسبوع الافتراضي (الجمعة - الخميس):', err);
+            }
+
+            const startSel = document.getElementById('weekStartDaySelect');
+            const endSel = document.getElementById('weekEndDaySelect');
+            if (startSel) startSel.value = String(weekConfig.startDay);
+            if (endSel) endSel.value = String(weekConfig.endDay);
+        }
+
+        async function saveWeekConfigToCloud() {
+            if (!isAdminUser()) return;
+            const startDay = parseInt(document.getElementById('weekStartDaySelect').value, 10);
+            const endDay = parseInt(document.getElementById('weekEndDaySelect').value, 10);
+            weekConfig.startDay = isNaN(startDay) ? 5 : startDay;
+            weekConfig.endDay = isNaN(endDay) ? 4 : endDay;
+
+            const statusEl = document.getElementById('weekConfigStatus');
+            if (statusEl) statusEl.textContent = 'جاري الحفظ...';
+
+            try {
+                const { error } = await supabaseClient
+                    .from('settings')
+                    .upsert([{
+                        key: 'global_report_settings',
+                        week_start_day: weekConfig.startDay,
+                        week_end_day: weekConfig.endDay
+                    }], { onConflict: 'key' });
+
+                if (error) throw error;
+                if (statusEl) {
+                    statusEl.textContent = '✓ تم الحفظ وتحديث الفترة ديناميكياً';
+                    setTimeout(() => { statusEl.textContent = ''; }, 3000);
+                }
+                loadBadgesData();
+            } catch (err) {
+                console.error('خطأ في حفظ إعداد الأسبوع:', err);
+                if (statusEl) statusEl.textContent = '⚠️ تعذر الحفظ سحابياً';
+            }
+        }
+
+        function getConfiguredWeekStart(refDate) {
+            const d = new Date(refDate);
+            const startDay = weekConfig.startDay;
+            const diff = (d.getDay() - startDay + 7) % 7;
+            const start = new Date(d);
+            start.setDate(d.getDate() - diff);
+            start.setHours(0, 0, 0, 0);
+            return start;
+        }
+
+        function getConfiguredWeekEndFromStart(startDate) {
+            const startDay = weekConfig.startDay;
+            const endDay = weekConfig.endDay;
+            const spanDays = (endDay - startDay + 7) % 7;
+            const end = new Date(startDate);
+            end.setDate(startDate.getDate() + spanDays);
+            end.setHours(23, 59, 59, 999);
+            return end;
+        }
 
         async function fetchTeacherAssignedClasses() {
             const roleVal = String(currentUser.role || '').trim().toLowerCase();
@@ -219,7 +344,6 @@
             }
         }
 
-        // حساب النطاق الزمني للأسبوع بناءً على الفلتر المختار
         function getSelectedWeekRange() {
             let selector = document.getElementById('weekSelector').value;
             let now = new Date();
@@ -227,28 +351,24 @@
             let end = new Date(now);
 
             if (selector === 'current') {
-                let currentDayOfWeek = now.getDay();
-                start.setDate(now.getDate() - currentDayOfWeek);
-                start.setHours(0, 0, 0, 0);
-                end = new Date(start);
-                end.setDate(start.getDate() + 6);
-                end.setHours(23, 59, 59, 999);
+                start = getConfiguredWeekStart(now);
+                end = getConfiguredWeekEndFromStart(start);
             } else if (selector.startsWith('prev_')) {
-                let weeksAgo = parseInt(selector.split('_')[1]);
-                let currentDayOfWeek = now.getDay();
-                start.setDate(now.getDate() - currentDayOfWeek - (7 * weeksAgo));
+                let weeksAgo = parseInt(selector.split('_')[1], 10);
+                let currentStart = getConfiguredWeekStart(now);
+                start = new Date(currentStart);
+                start.setDate(currentStart.getDate() - (7 * weeksAgo));
                 start.setHours(0, 0, 0, 0);
-                end = new Date(start);
-                end.setDate(start.getDate() + 6);
-                end.setHours(23, 59, 59, 999);
+                end = getConfiguredWeekEndFromStart(start);
             } else if (selector === 'custom') {
                 document.getElementById('customDateContainer').classList.remove('hidden');
                 let customStart = document.getElementById('customStartDate').value;
                 let customEnd = document.getElementById('customEndDate').value;
-                if (customStart) start = new Date(customStart);
+                if (customStart) {
+                    start = new Date(customStart + 'T00:00:00');
+                }
                 if (customEnd) {
-                    end = new Date(customEnd);
-                    end.setHours(23, 59, 59, 999);
+                    end = new Date(customEnd + 'T23:59:59.999');
                 }
             }
 
@@ -263,7 +383,6 @@
             loadBadgesData();
         }
 
-        // تحميل وتحليل بيانات الأوسمة والتفعيل الأسبوعي والشهري مع الفلتر
         async function loadBadgesData() {
             try {
                 const [rocket, mine, mountain, snake] = await Promise.all([
@@ -300,14 +419,12 @@
                     let d = item.created_at;
                     let key = item.student_name + '_' + item.cls;
 
-                    // تفعيل الفترة المحددة (الأسبوعي)
                     if (d && d >= weeklyStart && d <= weeklyEnd) {
                         if (!weeklyMap[key]) weeklyMap[key] = { student_name: item.student_name, cls: item.cls, totalPoints: 0, count: 0 };
                         weeklyMap[key].totalPoints = Math.max(weeklyMap[key].totalPoints, item.points);
                         weeklyMap[key].count += 1;
                     }
 
-                    // تفعيل الشهر الحالي
                     if (d && d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
                         if (!monthlyMap[key]) monthlyMap[key] = { student_name: item.student_name, cls: item.cls, totalPoints: 0, count: 0 };
                         monthlyMap[key].totalPoints = Math.max(monthlyMap[key].totalPoints, item.points);
@@ -328,7 +445,6 @@
                 let weeklyArr = evaluateAndSort(weeklyMap);
                 let monthlyArr = evaluateAndSort(monthlyMap);
 
-                // تطبيق صلاحيات المعلم (إن كان معلماً، يعرض أبطال صفوفه فقط في الملخصات إن أردت، أو المدرسة العامة)
                 document.getElementById('schoolWeeklyChamp').textContent = weeklyArr.length > 0 ? `${weeklyArr[0].student_name} (${weeklyArr[0].cls})` : 'لا توجد بيانات في هذه الفترة';
                 document.getElementById('schoolMonthlyChamp').textContent = monthlyArr.length > 0 ? `${monthlyArr[0].student_name} (${monthlyArr[0].cls})` : 'لا توجد بيانات هذا الشهر';
 
@@ -342,6 +458,7 @@
 
         function renderGradeGrids(dataArr, containerId) {
             let gradeGroups = { 
+                '3': { title: '⭐️ الصف الثالث', students: [] },
                 '4': { title: '⭐️ الصف الرابع', students: [] }, 
                 '5': { title: '⭐️ الصف الخامس', students: [] },
                 '6': { title: '⭐️ الصف السادس', students: [] } 
@@ -362,7 +479,7 @@
             const container = document.getElementById(containerId);
             container.innerHTML = '';
 
-            ['4', '5', '6'].forEach(key => {
+            ['3', '4', '5', '6'].forEach(key => {
                 let group = gradeGroups[key];
                 let studentsArr = group.students;
 
@@ -384,7 +501,6 @@
             });
         }
 
-        // تحميل سجل الدرجات التراكمي
         async function loadScores() {
             const selectedGame = document.getElementById('gameFilter').value;
             let tableName = 'rocket_scores';
