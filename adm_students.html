@@ -213,6 +213,16 @@
             XLSX.writeFile(wb, "student_template.xlsx");
         }
 
+        function normalizeTextKey(str) {
+            return String(str || '')
+                .replace(/\s+/g, ' ')
+                .replace(/[أإآ]/g, 'ا')
+                .replace(/ى/g, 'ي')
+                .replace(/ة/g, 'ه')
+                .trim()
+                .toLowerCase();
+        }
+
         async function uploadStudentExcel(e) {
             const file = e.target.files[0];
             if(!file) return;
@@ -223,8 +233,31 @@
                     const workbook = XLSX.read(data, {type: 'array'});
                     const sheet = workbook.Sheets[workbook.SheetNames[0]];
                     const rows = XLSX.utils.sheet_to_json(sheet, {defval: ""});
-                    
-                    let successCount = 0;
+
+                    // جلب الطلاب الحاليين لفحص التكرار وإضافة الجدد فقط
+                    const { data: existingStudents, error: fetchErr } = await supabaseClient
+                        .from('students')
+                        .select('name, cls, cpr');
+
+                    if(fetchErr) {
+                        alert('تعذر التحقق من قائمة الطلاب الحالية: ' + fetchErr.message);
+                        e.target.value = '';
+                        return;
+                    }
+
+                    const existingCprs = new Set();
+                    const existingNameClassKeys = new Set();
+
+                    (existingStudents || []).forEach(st => {
+                        const cleanCpr = String(st.cpr || '').trim();
+                        if(cleanCpr) existingCprs.add(cleanCpr);
+                        const ncKey = `${normalizeTextKey(st.name)}__${normalizeTextKey(st.cls)}`;
+                        if(ncKey !== '__') existingNameClassKeys.add(ncKey);
+                    });
+
+                    const newStudentsToInsert = [];
+                    let skippedCount = 0;
+
                     for(let r of rows) {
                         let keys = Object.keys(r);
                         let studentName = "", studentClass = "", studentCpr = "";
@@ -235,18 +268,48 @@
                             if(lk.includes('cpr') || lk.includes('رقم')) studentCpr = r[k];
                         });
 
-                        if(studentName && studentClass) {
-                            const { error } = await supabaseClient.from('students').insert([{ 
-                                name: String(studentName).trim(), 
-                                cls: String(studentClass).trim(), 
-                                cpr: studentCpr ? String(studentCpr).trim() : null 
-                            }]);
-                            if(!error) successCount++;
+                        const cleanName = String(studentName || '').replace(/\s+/g, ' ').trim();
+                        const cleanClass = String(studentClass || '').replace(/\s+/g, ' ').trim();
+                        const cleanCpr = String(studentCpr || '').trim();
+
+                        if(cleanName && cleanClass) {
+                            const ncKey = `${normalizeTextKey(cleanName)}__${normalizeTextKey(cleanClass)}`;
+                            const isDuplicateByCpr = cleanCpr && existingCprs.has(cleanCpr);
+                            const isDuplicateByNameClass = existingNameClassKeys.has(ncKey);
+
+                            if(isDuplicateByCpr || isDuplicateByNameClass) {
+                                skippedCount++;
+                                continue;
+                            }
+
+                            newStudentsToInsert.push({
+                                name: cleanName,
+                                cls: cleanClass,
+                                cpr: cleanCpr || null
+                            });
+
+                            if(cleanCpr) existingCprs.add(cleanCpr);
+                            existingNameClassKeys.add(ncKey);
                         }
                     }
-                    alert(`✅ تم رفع واستيراد (${successCount}) طالباً بنجاح!`);
+
+                    let successCount = 0;
+                    if(newStudentsToInsert.length > 0) {
+                        const { error: insertErr } = await supabaseClient
+                            .from('students')
+                            .insert(newStudentsToInsert);
+
+                        if(insertErr) throw insertErr;
+                        successCount = newStudentsToInsert.length;
+                    }
+
+                    alert(`✅ تمت العملية بنجاح!\n- تمت إضافة طلاب جدد: (${successCount})\n- تم تخطي مكررين/موجودين مسبقاً: (${skippedCount})\n- جميع الطلبة السابقين ونقاطهم محفوظة دون تغيير.`);
+                    e.target.value = '';
                     loadStudents();
-                } catch (err) { alert('حدث خطأ أثناء معالجة ملف الإكسل.'); }
+                } catch (err) {
+                    alert('حدث خطأ أثناء معالجة ملف الإكسل: ' + (err.message || ''));
+                    e.target.value = '';
+                }
             };
             reader.readAsArrayBuffer(file);
         }
@@ -266,3 +329,4 @@
     </script>
 </body>
 </html>
+```[cite: 14]
