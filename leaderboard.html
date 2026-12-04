@@ -385,7 +385,7 @@
                 let formatRecords = (dataList, gameKey) => {
                     if (!dataList) return [];
                     return dataList.map(i => {
-                        const rawDate = i.created_at || i.played_at || i.recorded_at || null;
+                        const rawDate = i.created_at || i.updated_at || i.played_at || i.recorded_at || null;
                         const parsedDate = rawDate ? new Date(rawDate) : null;
                         return {
                             student_name: String(i.student_name || i.name || '').trim(),
