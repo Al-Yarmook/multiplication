@@ -381,7 +381,7 @@
         }
 
         function normalizeScoreRow(item) {
-            const rawDate = item.created_at || item.played_at || item.recorded_at || null;
+            const rawDate = item.created_at || item.updated_at || item.played_at || item.recorded_at || null;
             const parsedDate = rawDate ? new Date(rawDate) : null;
             return {
                 student_name: String(item.student_name || item.name || '').trim(),
@@ -545,7 +545,7 @@
                     let scoreId = sc.id;
                     let rowName = sc.student_name || sc.name || 'طالب';
                     let rowPoints = Number(sc.points ?? sc.score ?? 0) || 0;
-                    let rawDate = sc.created_at || sc.played_at || sc.recorded_at || null;
+                    let rawDate = sc.created_at || sc.updated_at || sc.played_at || sc.recorded_at || null;
                     let dateStr = rawDate ? new Date(rawDate).toLocaleString('ar-BH') : '-';
                     let actionCell = isTeacher ? '' : `<td><button class="btn btn-red" style="padding: 4px 8px; font-size: 12px;" onclick="deleteSingleScore('${scoreId}', '${tableName}')">حذف 🗑️</button></td>`;
 
@@ -593,4 +593,3 @@
     </script>
 </body>
 </html>
-```[cite: 1]
