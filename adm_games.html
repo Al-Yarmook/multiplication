@@ -23,6 +23,8 @@
         .section-card { background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 20px; }
         .btn { background: var(--primary); color: white; border: none; padding: 8px 16px; border-radius: 8px; font-weight: bold; cursor: pointer; font-family: 'Cairo'; transition: 0.3s; text-decoration: none; display: inline-block; }
         .btn:hover { background: var(--primary-hover); }
+        .btn-red { background: #d32f2f; }
+        .btn-red:hover { background: #b71c1c; }
         .form-row { display: flex; gap: 15px; margin-bottom: 15px; flex-wrap: wrap; }
         .form-group { flex: 1; min-width: 220px; text-align: right; }
         label { display: block; margin-bottom: 5px; font-weight: 600; color: #333; }
@@ -93,13 +95,19 @@
                 <button class="btn" onclick="saveRocketSettings()">حفظ إعدادات الصواريخ 💾</button>
             </div>
 
-            <!-- 3. إعدادات لعبة منجم الذهب -->
+            <!-- 3. إعدادات لعبة منجم الذهب (محدثة) -->
             <div class="game-sub-section">
                 <h3>⛏️ إعدادات "لغز منجم الذهب"</h3>
                 <div class="form-row">
-                    <div class="form-group"><label>عدد المحاولات (القلوب):</label><input type="number" id="goldLives" value="3" min="1" max="10"></div>
-                    <div class="form-group"><label>النقاط لكل حجرة:</label><input type="number" id="goldPoints" value="100" min="10"></div>
+                    <div class="form-group"><label>النقاط الأساسية لكل حجرة:</label><input type="number" id="goldPoints" value="100" min="10"></div>
                     <div class="form-group"><label>عدد الحجارة (الغرف في الجولة):</label><input type="number" id="goldRooms" value="5" min="3" max="20"></div>
+                    <div class="form-group"><label>نقاط الخصم للإجابة الخاطئة:</label><input type="number" id="goldWrongPenalty" value="20" min="0"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>مدة نافذة السرعة (بالثواني):</label><input type="number" id="goldSpeedLimitTime" value="3" min="1" max="15" step="0.5"></div>
+                    <div class="form-group"><label>بونس السرعة الأساسي (١–٢ متتالية):</label><input type="number" id="goldBonusSpeed1" value="30" min="0"></div>
+                    <div class="form-group"><label>بونس سلسلة السرعة (عند ٣ متتالية):</label><input type="number" id="goldBonusSpeed3" value="50" min="0"></div>
+                    <div class="form-group"><label>بونس سلسلة السرعة (عند ٨ متتالية):</label><input type="number" id="goldBonusSpeed8" value="80" min="0"></div>
                 </div>
                 <div class="form-row">
                     <div class="form-group" style="flex: 2;">
@@ -217,14 +225,18 @@
                 }
             } catch (e) {}
 
-            // 3. منجم الذهب
+            // 3. منجم الذهب (محدث)
             try {
                 const { data } = await supabaseClient.from('game_settings').select('value').eq('key', 'gold_mine_settings').single();
                 if(data && data.value) {
                     const s = data.value;
-                    document.getElementById('goldLives').value = s.maxLives || 3;
-                    document.getElementById('goldPoints').value = s.goldPerDoor || 100;
-                    document.getElementById('goldRooms').value = s.totalRooms || 5;
+                    document.getElementById('goldPoints').value = s.goldPerDoor ?? 100;
+                    document.getElementById('goldRooms').value = s.totalRooms ?? 5;
+                    document.getElementById('goldWrongPenalty').value = s.wrongPenalty ?? 20;
+                    document.getElementById('goldSpeedLimitTime').value = (s.speedLimitTime === undefined || Number(s.speedLimitTime) === 1.5) ? 3 : s.speedLimitTime;
+                    document.getElementById('goldBonusSpeed1').value = s.bonusSpeedPoints ?? 30;
+                    document.getElementById('goldBonusSpeed3').value = s.bonusSpeedPoints3 ?? 50;
+                    document.getElementById('goldBonusSpeed8').value = s.bonusSpeedPoints8 ?? 80;
                     const qType = s.questionType || 'both';
                     document.getElementById('chkProduct').checked = (qType === 'both' || qType === 'product');
                     document.getElementById('chkMissing').checked = (qType === 'both' || qType === 'missing');
@@ -310,6 +322,7 @@
             else alert('✅ تم حفظ إعدادات لعبة الصواريخ مع نوع الأسئلة بنجاح!');
         }
 
+        // دالة حفظ إعدادات منجم الذهب (محدثة)
         async function saveGoldMineSettings() {
             const isProd = document.getElementById('chkProduct').checked;
             const isMiss = document.getElementById('chkMissing').checked;
@@ -322,9 +335,13 @@
             if(!isProd && isMiss) qTypeStr = 'missing';
 
             const settings = {
-                maxLives: parseInt(document.getElementById('goldLives').value) || 3,
                 goldPerDoor: parseInt(document.getElementById('goldPoints').value) || 100,
                 totalRooms: parseInt(document.getElementById('goldRooms').value) || 5,
+                wrongPenalty: parseInt(document.getElementById('goldWrongPenalty').value) || 0,
+                speedLimitTime: parseFloat(document.getElementById('goldSpeedLimitTime').value) || 3,
+                bonusSpeedPoints: parseInt(document.getElementById('goldBonusSpeed1').value) || 0,
+                bonusSpeedPoints3: parseInt(document.getElementById('goldBonusSpeed3').value) || 0,
+                bonusSpeedPoints8: parseInt(document.getElementById('goldBonusSpeed8').value) || 0,
                 questionType: qTypeStr
             };
             const { error } = await supabaseClient.from('game_settings').upsert([{ key: 'gold_mine_settings', value: settings }]);
