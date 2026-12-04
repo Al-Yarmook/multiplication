@@ -90,7 +90,6 @@
         }
         .more-btn:hover { background: var(--primary); color: white; border-style: solid; }
 
-        /* 4 بطاقات في صف واحد للصفوف (الثالث - الرابع - الخامس - السادس) */
         .active-grid { 
             display: grid; 
             grid-template-columns: repeat(4, 1fr); 
@@ -141,7 +140,6 @@
         .champion-title { font-weight: 900; color: var(--primary); font-size: 15px; margin-bottom: 8px; }
         .champion-name { font-size: 16px; font-weight: bold; color: #1e293b; }
 
-        /* جدول اللوحة التجميعية لنقاط جميع الألعاب */
         .summary-table-wrap {
             width: 100%;
             overflow-x: auto;
@@ -209,7 +207,6 @@
 
     <div class="container">
         
-        <!-- أبطال التفعيل (المدرسة) -->
         <div class="board-card">
             <div class="board-title">🌟 أبطال التفعيل على مستوى المدرسة</div>
             <div class="school-champions-grid">
@@ -224,7 +221,6 @@
             </div>
         </div>
 
-        <!-- فرسان التفعيل الأسبوعي -->
         <div class="board-card">
             <div class="board-title">⚡ فرسان التفعيل الأسبوعي (حسب الصفوف)</div>
             <div class="board-subtitle" id="weeklyPeriodSubtitle">جاري تحديد الفترة...</div>
@@ -233,7 +229,6 @@
             </div>
         </div>
 
-        <!-- فرسان التفعيل الشهري -->
         <div class="board-card">
             <div class="board-title">🌙 فرسان التفعيل الشهري (حسب الصفوف)</div>
             <div class="board-subtitle" id="monthlyPeriodSubtitle">جاري تحديد الشهر...</div>
@@ -242,7 +237,6 @@
             </div>
         </div>
 
-        <!-- الصدارة العامة (مجموع نقاط جميع الجلسات في كل الألعاب) -->
         <div class="board-card">
             <div class="board-title">⚔️ أبطال الصدارة العامة (مجموع نقاط جميع الألعاب)</div>
             <div class="rank-list" id="combinedList">
@@ -251,7 +245,6 @@
             <button class="more-btn hidden" id="moreCombined" onclick="toggleMore('combined')">عرض المزيد 👇</button>
         </div>
 
-        <!-- لوحات صدارة الألعاب (مجموع الجلسات لكل لعبة) -->
         <div class="board-card">
             <div class="board-title">🎮 صدارة الألعاب التنافسية (مجموع نقاط الجلسات)</div>
             <div class="games-grid">
@@ -291,7 +284,6 @@
             </div>
         </div>
 
-        <!-- اللوحة التجميعية الشاملة لنقاط جميع الجلسات ولكل لعبة -->
         <div class="board-card">
             <div class="board-title">📊 اللوحة التجميعية لنقاط الألعاب (مجموع الجلسات لكل طالب)</div>
             <div class="board-subtitle">تجميع تلقائي لجميع الجلسات المكتملة ونصف نقاط الخروج المبكر في كل لعبة</div>
@@ -335,10 +327,54 @@
         let summaryRowsStore = [];
         let showAllSummary = false;
 
+        let weekConfigCache = {
+            startDay: 5, // الجمعة افتراضياً (0=الأحد ... 5=الجمعة، 6=السبت)
+            endDay: 4    // الخميس افتراضياً
+        };
+
         document.addEventListener('DOMContentLoaded', () => { fetchAllLeaderboards(); });
+
+        async function loadWeekConfigFromCloud() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('settings')
+                    .select('week_start_day, week_end_day')
+                    .eq('key', 'global_report_settings')
+                    .limit(1);
+
+                if (!error && data && data.length > 0) {
+                    const s = data[0];
+                    if (s.week_start_day !== undefined && s.week_start_day !== null && !isNaN(parseInt(s.week_start_day, 10))) {
+                        weekConfigCache.startDay = parseInt(s.week_start_day, 10);
+                    }
+                    if (s.week_end_day !== undefined && s.week_end_day !== null && !isNaN(parseInt(s.week_end_day, 10))) {
+                        weekConfigCache.endDay = parseInt(s.week_end_day, 10);
+                    }
+                }
+            } catch (e) {
+                console.warn('استخدام إعداد الأسبوع الافتراضي (الجمعة - الخميس):', e);
+            }
+        }
+
+        function getConfiguredWeekRange(refDate = new Date()) {
+            const d = new Date(refDate);
+            const diff = (d.getDay() - weekConfigCache.startDay + 7) % 7;
+            const start = new Date(d);
+            start.setDate(d.getDate() - diff);
+            start.setHours(0, 0, 0, 0);
+
+            const spanDays = (weekConfigCache.endDay - weekConfigCache.startDay + 7) % 7;
+            const end = new Date(start);
+            end.setDate(start.getDate() + spanDays);
+            end.setHours(23, 59, 59, 999);
+
+            return { start, end };
+        }
 
         async function fetchAllLeaderboards() {
             try {
+                await loadWeekConfigFromCloud();
+
                 const [rocketData, mineData, mountainData, snakeData] = await Promise.all([
                     supabaseClient.from('rocket_scores').select('*'),
                     supabaseClient.from('goldmine_scores').select('*'),
@@ -348,13 +384,17 @@
 
                 let formatRecords = (dataList, gameKey) => {
                     if (!dataList) return [];
-                    return dataList.map(i => ({
-                        student_name: String(i.student_name || '').trim(),
-                        cls: String(i.cls || 'غير مصنف').trim(),
-                        points: Number(i.points) || 0,
-                        game_key: gameKey,
-                        created_at: i.created_at ? new Date(i.created_at) : null
-                    })).filter(i => i.student_name && i.points > 0);
+                    return dataList.map(i => {
+                        const rawDate = i.created_at || i.played_at || i.recorded_at || null;
+                        const parsedDate = rawDate ? new Date(rawDate) : null;
+                        return {
+                            student_name: String(i.student_name || i.name || '').trim(),
+                            cls: String(i.cls || i.class || 'غير مصنف').trim(),
+                            points: Number(i.points ?? i.score ?? 0) || 0,
+                            game_key: gameKey,
+                            created_at: parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null
+                        };
+                    }).filter(i => i.student_name && i.points > 0);
                 };
 
                 let rocketList = formatRecords(rocketData.data, 'rocket');
@@ -362,13 +402,11 @@
                 let mountainList = formatRecords(mountainData.data, 'mountain');
                 let snakeList = formatRecords(snakeData.data, 'snake');
 
-                // صدارة الألعاب التنافسية (جمع نقاط جميع الجلسات لكل لعبة)
                 renderGameList('rocket', rocketList);
                 renderGameList('mine', mineList);
                 renderGameList('mountain', mountainList);
                 renderGameList('snake', snakeList);
 
-                // الصدارة العامة واللوحة التجميعية (جمع نقاط جميع الجلسات عبر كل الألعاب)
                 let allCombined = [...rocketList, ...mineList, ...mountainList, ...snakeList];
                 let studentSummaryMap = {};
 
@@ -399,7 +437,6 @@
                 summaryRowsStore = combinedArr;
                 renderSummaryTable();
 
-                // حساب التفعيل الأسبوعي والشهري
                 processPeriodicActivation(allCombined);
 
             } catch (err) { console.error("Error loading leaderboards:", err); }
@@ -453,15 +490,7 @@
 
         function processPeriodicActivation(allRecords) {
             let now = new Date();
-            
-            let currentDayOfWeek = now.getDay();
-            let startOfWeek = new Date(now);
-            startOfWeek.setDate(now.getDate() - currentDayOfWeek);
-            startOfWeek.setHours(0, 0, 0, 0);
-
-            let endOfWeek = new Date(startOfWeek);
-            endOfWeek.setDate(startOfWeek.getDate() + 6);
-            endOfWeek.setHours(23, 59, 59, 999);
+            const { start: startOfWeek, end: endOfWeek } = getConfiguredWeekRange(now);
 
             let formatDate = (d) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
             document.getElementById('weeklyPeriodSubtitle').textContent = `(الفترة من ${formatDate(startOfWeek)} إلى ${formatDate(endOfWeek)})`;
