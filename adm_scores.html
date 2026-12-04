@@ -64,7 +64,6 @@
 
         <div id="admin-nav-container"></div>
 
-        <!-- إعداد فترة الأسبوع الديناميكية (للمدير فقط) -->
         <div class="section-card hidden" id="adminWeekConfigCard">
             <div class="admin-week-box" style="margin-bottom:0;">
                 <div class="admin-week-title">🗓️ ضبط فترة الأسبوع المدرسية ديناميكياً (خاص بالمدير فقط — يطبق على المنصة بالكامل)</div>
@@ -98,7 +97,6 @@
             </div>
         </div>
 
-        <!-- قسم لوحات الشرف والأوسمة مع فلتر الأسابيع السابقة -->
         <div class="section-card">
             <h2 style="color: var(--primary); margin-bottom: 15px;">🎖️ أبطال التفعيل (الأسبوعي والشهري)</h2>
             
@@ -146,7 +144,6 @@
             </div>
         </div>
 
-        <!-- قسم سجل الدرجات والتراكمي -->
         <div class="section-card">
             <h2>📊 سجل درجات الطلاب وصدارة الألعاب (تراكمي)</h2>
             
@@ -247,10 +244,10 @@
 
                 if (data && data.length > 0) {
                     const s = data[0];
-                    if (s.week_start_day !== undefined && s.week_start_day !== null) {
+                    if (s.week_start_day !== undefined && s.week_start_day !== null && !isNaN(parseInt(s.week_start_day, 10))) {
                         weekConfig.startDay = parseInt(s.week_start_day, 10);
                     }
-                    if (s.week_end_day !== undefined && s.week_end_day !== null) {
+                    if (s.week_end_day !== undefined && s.week_end_day !== null && !isNaN(parseInt(s.week_end_day, 10))) {
                         weekConfig.endDay = parseInt(s.week_end_day, 10);
                     }
                 }
@@ -383,6 +380,17 @@
             loadBadgesData();
         }
 
+        function normalizeScoreRow(item) {
+            const rawDate = item.created_at || item.played_at || item.recorded_at || null;
+            const parsedDate = rawDate ? new Date(rawDate) : null;
+            return {
+                student_name: String(item.student_name || item.name || '').trim(),
+                cls: String(item.cls || item.class || 'غير مصنف').trim(),
+                points: Number(item.points ?? item.score ?? 0) || 0,
+                created_at: parsedDate && !isNaN(parsedDate.getTime()) ? parsedDate : null
+            };
+        }
+
         async function loadBadgesData() {
             try {
                 const [rocket, mine, mountain, snake] = await Promise.all([
@@ -397,12 +405,7 @@
                     ...(mine.data || []),
                     ...(mountain.data || []),
                     ...(snake.data || [])
-                ].map(i => ({
-                    student_name: i.student_name,
-                    cls: i.cls || 'غير مصنف',
-                    points: i.points || 0,
-                    created_at: i.created_at ? new Date(i.created_at) : null
-                })).filter(i => i.points > 0);
+                ].map(normalizeScoreRow).filter(i => i.student_name && i.points > 0);
 
                 let { start: weeklyStart, end: weeklyEnd } = getSelectedWeekRange();
                 let formatDateStr = (d) => `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
@@ -470,7 +473,8 @@
             dataArr.forEach(item => {
                 if (isTeacher && !teacherClassesFromCloud.includes(String(item.cls).trim())) return;
                 let clsStr = String(item.cls).trim();
-                let prefix = clsStr.charAt(0);
+                let digitMatch = clsStr.match(/\d/);
+                let prefix = digitMatch ? digitMatch[0] : '';
                 if (gradeGroups[prefix]) {
                     gradeGroups[prefix].students.push(item);
                 }
@@ -532,21 +536,25 @@
                 let displayedCount = 0;
 
                 data.forEach(sc => {
+                    const rowCls = String(sc.cls || sc.class || '').trim();
                     if(isTeacher) {
-                        if(!sc.cls || !teacherClassesFromCloud.includes(String(sc.cls).trim())) return; 
+                        if(!rowCls || !teacherClassesFromCloud.includes(rowCls)) return; 
                     }
 
                     displayedCount++;
                     let scoreId = sc.id;
-                    let dateStr = sc.created_at ? new Date(sc.created_at).toLocaleString('ar-BH') : '-';
+                    let rowName = sc.student_name || sc.name || 'طالب';
+                    let rowPoints = Number(sc.points ?? sc.score ?? 0) || 0;
+                    let rawDate = sc.created_at || sc.played_at || sc.recorded_at || null;
+                    let dateStr = rawDate ? new Date(rawDate).toLocaleString('ar-BH') : '-';
                     let actionCell = isTeacher ? '' : `<td><button class="btn btn-red" style="padding: 4px 8px; font-size: 12px;" onclick="deleteSingleScore('${scoreId}', '${tableName}')">حذف 🗑️</button></td>`;
 
                     tbody.innerHTML += `
                         <tr>
                             <td><b>#${rank++}</b></td>
-                            <td>${sc.student_name || 'طالب'}</td>
-                            <td>${sc.cls || '-'}</td>
-                            <td><b style="color: var(--primary); font-size: 15px;">${sc.points || 0}</b></td>
+                            <td>${rowName}</td>
+                            <td>${rowCls || '-'}</td>
+                            <td><b style="color: var(--primary); font-size: 15px;">${rowPoints}</b></td>
                             <td>${dateStr}</td>
                             ${isTeacher ? '' : actionCell}
                         </tr>`;
@@ -585,3 +593,4 @@
     </script>
 </body>
 </html>
+```[cite: 1]
