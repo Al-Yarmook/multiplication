@@ -27,6 +27,7 @@
         .exit-half-btn:hover { background: #d97706; }
         
         .bonus-float-msg { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: #2e7d32; color: white; padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: bold; pointer-events: none; opacity: 0; transition: 0.3s; z-index: 250; box-shadow: 0 0 10px rgba(46,125,50,0.4); }
+        .bonus-float-msg.penalty { background: #d32f2f; box-shadow: 0 0 10px rgba(211,47,47,0.4); }
         .bonus-float-msg.show { opacity: 1; transform: translateX(-50%) translateY(-5px); }
 
         .mine-arena { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 12px 10px; box-sizing: border-box; gap: 15px; }
@@ -96,7 +97,7 @@
 </head>
 <body>
 
-    <div class="bonus-float-msg" id="bonusMsg">+٥٠ نقطة سرعة! ⚡</div>
+    <div class="bonus-float-msg" id="bonusMsg">+٣٠ نقطة سرعة! ⚡</div>
 
     <div class="game-container" id="gameContainer">
         <!-- شاشة التعليمات -->
@@ -104,11 +105,11 @@
             <h1>⛏️ تعليمات لغز منجم الذهب</h1>
             <div class="instructions-box">
                 <ul>
-                    <li>🪨 <b>المهمة:</b> اكسر الحجارة المتنوعة وحل مسائل جدول الضرب لفتح صندوق الذهب!</li>
-                    <li>⏱️ <b>سلسلة السرعة:</b> الإجابة السريعة بفارق أقل من <span id="ruleSpeedTime">١.٥</span> ثانية تمنحك نقاطاً ذهبية إضافية!</li>
-                    <li>⛏️ <b>المحاولات:</b> لديك <span id="ruleLives" style="color:var(--primary); font-weight:bold;">--</span> محاولات خاطئة مسموحة.</li>
+                    <li>🪨 <b>المهمة:</b> اكسر جميع الحجارة (<span id="ruleRooms" style="color:var(--primary); font-weight:bold;">--</span> حجارة) بحل مسائل جدول الضرب لفتح صندوق الذهب!</li>
                     <li>🪙 <b>القطع الذهبية:</b> كل حجر تكسره يمنحك <span id="rulePoints" style="color:#2e7d32; font-weight:bold;">--</span> نقطة أساسية.</li>
-                    <li>🚪 <b>الخروج المبكر:</b> في حال الخروج قبل إكمال الحجارة يتم احتساب <b>نصف النقاط</b> فقط.</li>
+                    <li>⚡ <b>سلسلة السرعة (خلال <span id="ruleSpeedTime">٣</span> ثوانٍ):</b> الإجابة السريعة المتتالية ترفع المكافأة تصاعدياً (+<span id="ruleBonus1">٣٠</span> ثم +<span id="ruleBonus3">٥٠</span> عند ٣ إجابات ثم +<span id="ruleBonus8">٨٠</span> عند ٨ إجابات)!</li>
+                    <li>⚠️ <b>الدقة والسرعة:</b> الإجابة الخاطئة تخصم <span id="ruleWrongPenalty" style="color:#d32f2f; font-weight:bold;">--</span> نقطة وتكسر سلسلة السرعة، كما أن التأخر عن <span id="ruleSpeedTime2">٣</span> ثوانٍ يعيد السلسلة من البداية.</li>
+                    <li>🚪 <b>الخروج المبكر:</b> في حال الخروج قبل إكمال الحجارة يتم احتساب <b>نصف النقاط</b> فقط (ولا يُحتسب التفعيل إلا بوجود نقاط فعلية).</li>
                 </ul>
             </div>
             <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
@@ -120,7 +121,7 @@
         <!-- شريط المعلومات HUD -->
         <div class="hud">
             <div>المستكشف: <span id="playerName">بطل</span> <button onclick="changePlayerQuick()" style="background:#ef5350; color:white; border:none; padding:2px 6px; border-radius:4px; font-size:11px; cursor:pointer; margin-right:4px; font-family:'Cairo';">تبديل 🔄</button></div>
-            <div>⛏️ <span id="livesCount">--</span></div>
+            <div>🪨 <span id="roomProgressHud">١ / ٥</span></div>
             <div>🔥 <span id="streakCount">٠</span></div>
             <div>🪙 <span id="scoreVal">٠</span></div>
             <button class="exit-half-btn" type="button" onclick="exitEarlyWithHalfPoints()">خروج (نصف النقاط) 🚪</button>
@@ -222,13 +223,14 @@
         }
 
         let customSettings = {
-            maxLives: 3,
             goldPerDoor: 100,
+            wrongPenalty: 20,
             totalRooms: 5,
             questionType: 'both',
-            streakTarget: 3,
-            speedLimitTime: 1.5,
-            bonusSpeedPoints: 50
+            speedLimitTime: 3,
+            bonusSpeedPoints: 30,
+            bonusSpeedPoints3: 50,
+            bonusSpeedPoints8: 80
         };
 
         const defaultGradeTables = { 1: 3, 2: 5, 3: 7, 4: 10, 5: 12, 6: 12 };
@@ -236,18 +238,27 @@
         async function loadCloudSettings() {
             try {
                 const { data } = await supabaseClient.from('game_settings').select('value').eq('key', 'gold_mine_settings').single();
-                if (data && data.value) customSettings = { ...customSettings, ...data.value };
+                if (data && data.value) {
+                    customSettings = { ...customSettings, ...data.value };
+                    if (data.value.speedLimitTime === undefined || Number(data.value.speedLimitTime) === 1.5) {
+                        customSettings.speedLimitTime = 3;
+                    }
+                }
             } catch (e) {}
 
-            document.getElementById('ruleLives').textContent = toArabicNum(customSettings.maxLives);
+            document.getElementById('ruleRooms').textContent = toArabicNum(customSettings.totalRooms);
             document.getElementById('rulePoints').textContent = toArabicNum(customSettings.goldPerDoor);
-            document.getElementById('livesCount').textContent = toArabicNum(customSettings.maxLives);
+            document.getElementById('ruleWrongPenalty').textContent = toArabicNum(customSettings.wrongPenalty);
             document.getElementById('ruleSpeedTime').textContent = toArabicNum(customSettings.speedLimitTime);
+            document.getElementById('ruleSpeedTime2').textContent = toArabicNum(customSettings.speedLimitTime);
+            document.getElementById('ruleBonus1').textContent = toArabicNum(customSettings.bonusSpeedPoints);
+            document.getElementById('ruleBonus3').textContent = toArabicNum(customSettings.bonusSpeedPoints3);
+            document.getElementById('ruleBonus8').textContent = toArabicNum(customSettings.bonusSpeedPoints8);
         }
 
         loadCloudSettings();
 
-        let score = 0, lives = customSettings.maxLives, currentRoom = 0, streak = 0, currentCorrectAnswer = 0, maxTable = 10;
+        let score = 0, currentRoom = 0, streak = 0, currentCorrectAnswer = 0, maxTable = 10;
         let lastAnswerTime = 0;
         let currentFactor1 = 1, currentFactor2 = 1;
         let correctCount = 0, wrongCount = 0, totalQuestions = 0;
@@ -298,7 +309,6 @@
                 }
             } catch (e) {}
             
-            lives = customSettings.maxLives;
             buildProgressTrack();
             startGameEngine();
         }
@@ -312,7 +322,7 @@
         }
 
         function startGameEngine() {
-            score = 0; lives = customSettings.maxLives; currentRoom = 0; streak = 0;
+            score = 0; currentRoom = 0; streak = 0;
             isLocked = false;
             isGameInProgress = true;
             hasSavedResult = false;
@@ -324,12 +334,14 @@
         }
 
         function updateHUD() {
+            const totalR = parseInt(customSettings.totalRooms, 10) || 5;
+            const displayRoom = Math.min(currentRoom + 1, totalR);
             document.getElementById('scoreVal').textContent = toArabicNum(score);
-            document.getElementById('livesCount').textContent = toArabicNum(lives);
+            document.getElementById('roomProgressHud').textContent = `${toArabicNum(displayRoom)} / ${toArabicNum(totalR)}`;
             document.getElementById('streakCount').textContent = toArabicNum(streak);
-            document.getElementById('currentRoomNum').textContent = toArabicNum(currentRoom + 1);
+            document.getElementById('currentRoomNum').textContent = toArabicNum(displayRoom);
             
-            for (let i = 0; i < customSettings.totalRooms; i++) {
+            for (let i = 0; i < totalR; i++) {
                 const node = document.getElementById(`node-${i}`);
                 if (!node) continue;
                 node.className = 'step-node';
@@ -338,11 +350,22 @@
             }
         }
 
-        function showBonusMessage() {
+        function showFloatingMessage(text, isPenalty = false) {
             const msg = document.getElementById('bonusMsg');
-            msg.textContent = `+${toArabicNum(customSettings.bonusSpeedPoints)} نقطة سرعة! ⚡`;
+            msg.textContent = text;
+            msg.classList.toggle('penalty', isPenalty);
             msg.classList.add('show');
-            setTimeout(() => msg.classList.remove('show'), 1500);
+            setTimeout(() => msg.classList.remove('show'), 1600);
+        }
+
+        function calculateSpeedBonusForStreak(newStreak) {
+            const b1 = parseInt(customSettings.bonusSpeedPoints ?? 30, 10) || 30;
+            const b3 = parseInt(customSettings.bonusSpeedPoints3 ?? 50, 10) || 50;
+            const b8 = parseInt(customSettings.bonusSpeedPoints8 ?? 80, 10) || 80;
+
+            if (newStreak >= 8) return b8;
+            if (newStreak >= 3) return b3;
+            return b1;
         }
 
         function generateNewPuzzle() {
@@ -421,34 +444,39 @@
                 const rock = document.getElementById('rockCard');
                 axe.classList.add('swing'); rock.classList.add('break');
 
-                let earnedPoints = customSettings.goldPerDoor;
+                let earnedPoints = parseInt(customSettings.goldPerDoor ?? 100, 10) || 100;
+                const limitSec = parseFloat(customSettings.speedLimitTime ?? 3) || 3;
                 
-                if (timeDiff <= parseFloat(customSettings.speedLimitTime || 1.5)) {
-                    earnedPoints += parseInt(customSettings.bonusSpeedPoints || 50, 10);
-                    showBonusMessage();
+                if (timeDiff <= limitSec) {
+                    streak += 1;
+                    const speedBonus = calculateSpeedBonusForStreak(streak);
+                    earnedPoints += speedBonus;
+                    showFloatingMessage(`+${toArabicNum(speedBonus)} نقطة سرعة! (سلسلة ${toArabicNum(streak)}) ⚡`, false);
+                } else {
+                    if (streak > 0) {
+                        showFloatingMessage(`تجاوزت ${toArabicNum(limitSec)} ثوانٍ! انكسرت السلسلة ⏱️`, true);
+                    }
+                    streak = 0;
                 }
 
                 setTimeout(() => {
                     axe.classList.remove('swing'); rock.classList.remove('break');
                     score += earnedPoints;
-                    streak++;
                     currentRoom++;
                     updateHUD();
                     isLocked = false;
-                    if (currentRoom >= customSettings.totalRooms) endGame(true, false);
+                    if (currentRoom >= (parseInt(customSettings.totalRooms, 10) || 5)) endGame(true, false);
                     else generateNewPuzzle();
                 }, 450);
             } else {
                 wrongCount++;
                 recordTableOutcome(currentFactor1, currentFactor2, false);
                 playSound('wrong');
-                lives -= 1;
+                const penalty = parseInt(customSettings.wrongPenalty ?? 20, 10) || 20;
+                score = Math.max(0, score - penalty);
                 streak = 0;
                 updateHUD();
-                if (lives <= 0) {
-                    isLocked = true;
-                    setTimeout(() => endGame(false, false), 400);
-                }
+                showFloatingMessage(`إجابة خاطئة! -${toArabicNum(penalty)} نقطة وانكسرت السلسلة ❌`, true);
             }
         }
 
@@ -510,7 +538,7 @@
         }
 
         function saveEarlyExitBeacon() {
-            if (!isGameInProgress || hasSavedResult || score <= 0 || !studentData) return;
+            if (!isGameInProgress || hasSavedResult || !studentData) return;
             hasSavedResult = true;
             isGameInProgress = false;
             const halfScore = Math.floor(score / 2);
@@ -521,32 +549,36 @@
                 'Content-Type': 'application/json',
                 'Prefer': 'return=minimal'
             };
-            fetch(`${SUPABASE_URL}/rest/v1/goldmine_scores`, {
-                method: 'POST',
-                headers,
-                keepalive: true,
-                body: JSON.stringify([{
-                    student_name: studentData.name,
-                    cls: studentData.cls,
-                    points: halfScore,
-                    weekly_points: halfScore
-                }])
-            }).catch(() => {});
-            fetch(`${SUPABASE_URL}/rest/v1/student_sessions`, {
-                method: 'POST',
-                headers,
-                keepalive: true,
-                body: JSON.stringify([{
-                    cpr: cprVal,
-                    student_name: studentData.name,
-                    cls: String(studentData.cls || ''),
-                    game_key: 'goldmine',
-                    correct_count: correctCount,
-                    wrong_count: wrongCount,
-                    total_questions: totalQuestions,
-                    score: halfScore
-                }])
-            }).catch(() => {});
+            if (halfScore > 0) {
+                fetch(`${SUPABASE_URL}/rest/v1/goldmine_scores`, {
+                    method: 'POST',
+                    headers,
+                    keepalive: true,
+                    body: JSON.stringify([{
+                        student_name: studentData.name,
+                        cls: studentData.cls,
+                        points: halfScore,
+                        weekly_points: halfScore
+                    }])
+                }).catch(() => {});
+            }
+            if (totalQuestions > 0) {
+                fetch(`${SUPABASE_URL}/rest/v1/student_sessions`, {
+                    method: 'POST',
+                    headers,
+                    keepalive: true,
+                    body: JSON.stringify([{
+                        cpr: cprVal,
+                        student_name: studentData.name,
+                        cls: String(studentData.cls || ''),
+                        game_key: 'goldmine',
+                        correct_count: correctCount,
+                        wrong_count: wrongCount,
+                        total_questions: totalQuestions,
+                        score: halfScore
+                    }])
+                }).catch(() => {});
+            }
         }
 
         window.addEventListener('pagehide', saveEarlyExitBeacon);
@@ -562,18 +594,30 @@
             modal.classList.remove('hidden');
             document.getElementById('gameOverTitle').textContent = isEarlyExit
                 ? '🚪 خروج مبكر من المنجم'
-                : (isWin ? '🎉 مبروك! فزت بالتنقيب! ⚔️⚔️' : 'انتهت المحاولات! ⛏️');
+                : '🎉 مبروك! فزت بالتنقيب! ⚔️⚔️';
             document.getElementById('finalScoreText').textContent = isEarlyExit
                 ? `خرجت مبكراً يا ${studentData.name}! تم احتساب نصف النقاط: ${toArabicNum(finalScore)} نقطة.`
                 : `أحسنت يا ${studentData.name}! جمعت ${toArabicNum(finalScore)} نقطة.`;
             document.getElementById('saveStatus').textContent = 'جاري حفظ النتيجة بالسحابة...';
 
             try {
-                await supabaseClient.from('goldmine_scores').insert([{
-                    student_name: studentData.name, cls: studentData.cls, points: finalScore, weekly_points: finalScore
-                }]);
-                await saveSessionAndTableStats(finalScore);
-                document.getElementById('saveStatus').textContent = '✅ تم الحفظ بنجاح!';
+                if (finalScore > 0) {
+                    const { error } = await supabaseClient.from('goldmine_scores').insert([{
+                        student_name: studentData.name,
+                        cls: studentData.cls,
+                        points: finalScore,
+                        weekly_points: finalScore
+                    }]);
+                    if (error) throw error;
+                }
+
+                if (totalQuestions > 0) {
+                    await saveSessionAndTableStats(finalScore);
+                }
+
+                document.getElementById('saveStatus').textContent = finalScore > 0
+                    ? '✅ تم حفظ النتيجة واحتساب التفعيل بنجاح!'
+                    : '⚠️ انتهت الجولة بـ ٠ نقطة؛ لم تُحتسب ضمن مرات التفعيل.';
                 loadLeaderboardInModal();
             } catch (err) {
                 document.getElementById('saveStatus').textContent = '⚠️ تعذر حفظ النتيجة.';
