@@ -260,6 +260,8 @@
         .report-table tr:nth-child(even) { background-color: #fafaf9; }
 
         .chart-wrap { position: relative; height: 170px; width: 100%; }
+        .errors-two-col { display: flex; gap: 8px; }
+        .errors-two-col .table-container { flex: 1; }
 
         .footer-table {
             width: 100%;
@@ -298,14 +300,27 @@
                 display: block !important;
             }
             .report-single-page.student-one-page {
-                height: 284mm !important;
-                max-height: 284mm !important;
+                height: 255mm !important;
+                max-height: 255mm !important;
                 overflow: hidden !important;
                 display: flex !important;
                 flex-direction: column !important;
             }
             .student-one-page .footer-table { margin-top: auto !important; }
-            .student-one-page .chart-wrap { height: 135px !important; }
+            .student-one-page .chart-wrap { height: 105px !important; }
+            .student-one-page .sub-box { padding: 6px 8px !important; }
+            .student-one-page .sub-box h3 { margin-bottom: 4px !important; font-size: 9.5pt !important; }
+            .student-one-page .report-table th, .student-one-page .report-table td { padding: 2px 6px !important; font-size: 8.5pt !important; }
+            .student-one-page .weak-badge, .student-one-page .no-weak-badge { padding: 2px 7px !important; font-size: 8.5pt !important; }
+            .student-one-page .report-meta-bar { margin-bottom: 6px !important; padding: 4px 8px !important; }
+            .student-one-page .footer-editable-cell { min-height: 24px !important; }
+            .errors-two-col { display: flex; gap: 8px; }
+            .errors-two-col .table-container { flex: 1; }
+            /* متابعة الجدول: كل جدول يبدأ صفحة جديدة ويتمدد رأسياً عند كثرة الطلاب */
+            .report-single-page.table-report-page { height: auto !important; max-height: none !important; overflow: visible !important; page-break-inside: auto !important; break-inside: auto !important; }
+            .report-single-page.table-report-page:not(:first-of-type) { page-break-before: always !important; break-before: page !important; }
+            .table-report-page .sub-box { page-break-inside: auto !important; }
+            .table-report-page .report-table tr { page-break-inside: avoid !important; }
             .report-single-page:last-of-type {
                 page-break-after: avoid !important;
                 break-after: avoid !important;
@@ -1043,20 +1058,16 @@
                             <h3>1- الأخطاء (الجداول التي بها أخطاء فقط)</h3>
                             ${errorTablesOnly.length > 0
                                 ? `
-                                    <div class="table-container">
-                                        <table class="report-table">
-                                            <thead>
-                                                <tr><th>الجدول</th><th>عدد الأخطاء</th></tr>
-                                            </thead>
-                                            <tbody>
-                                                ${errorTablesOnly.map(item => `
-                                                    <tr>
-                                                        <td><b>جدول ${item.tbl}</b></td>
-                                                        <td style="color:#b91c1c; font-weight:900;">${item.errs}</td>
-                                                    </tr>
-                                                `).join('')}
-                                            </tbody>
-                                        </table>
+                                    <div class="errors-two-col">
+                                        ${[errorTablesOnly.slice(0, Math.ceil(errorTablesOnly.length/2)), errorTablesOnly.slice(Math.ceil(errorTablesOnly.length/2))].filter(part => part.length).map(part => `
+                                        <div class="table-container">
+                                            <table class="report-table">
+                                                <thead><tr><th>الجدول</th><th>عدد الأخطاء</th></tr></thead>
+                                                <tbody>
+                                                    ${part.map(item => `<tr><td><b>جدول ${item.tbl}</b></td><td style="color:#b91c1c; font-weight:900;">${item.errs}</td></tr>`).join('')}
+                                                </tbody>
+                                            </table>
+                                        </div>`).join('')}
                                     </div>
                                 `
                                 : `<p style="text-align:center; color:#166534; font-size:9pt; margin:8px 0; font-weight:bold;">لا توجد أخطاء مسجلة في أي جدول خلال هذه المدة.</p>`
@@ -1250,7 +1261,7 @@
                     weakList.sort((a,b) => b.rate - a.rate || b.errs - a.errs || sortByClassAndName(a,b));
                     zeroErrorsList.sort(sortByClassAndName);
 
-                    html += `<div class="report-single-page">`;
+                    html += `<div class="report-single-page table-report-page">`;
                     html += buildHeaderHtml(`متابعة الطلاب حسب الجدول (${periodLabel})`);
                     html += `
                         <div class="report-meta-bar">
