@@ -165,15 +165,15 @@
 
         /* إعدادات الطباعة: تقرير كل شعبة في ورقة A4 واحدة، الجدول يملأ الورقة طولاً وعرضاً والتذييل أسفله في نفس الصفحة */
         @media print {
-            @page { size: A4 portrait; margin: 6mm; }
+            @page { size: A4 portrait; margin: 0; }
             body { background: white !important; padding: 0 !important; margin: 0 !important; width: 100% !important; }
             header, .section-card:not(#reportOutputCard), .btn-row, .nav-tabs, footer.author-footer, #reportHeaderTitleCard, #admin-nav-container, nav { display: none !important; }
             .container, #reportOutputCard, .report-preview-area { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; overflow: visible !important; }
 
             .report-single-page {
                 box-sizing: border-box;
-                height: 255mm;
-                max-height: 255mm;
+                height: 238mm;
+                max-height: 238mm;
                 overflow: hidden;
                 display: flex !important;
                 flex-direction: column;
@@ -199,7 +199,14 @@
             .report-table { width: 100% !important; height: 100%; min-width: 0 !important; font-size: var(--report-font, 8.5pt); }
             .report-table th, .report-table td { padding: var(--report-cell-pad, 2px) 4px; line-height: 1.15; vertical-align: middle; white-space: normal !important; word-break: break-word; }
             .footer-table { flex: 0 0 auto; margin-top: 2mm; padding-top: 2mm; }
-            .footer-editable-cell { min-height: 28px; }
+            .footer-editable-cell { min-height: 22px; }
+            .report-table th { font-size: 7.5pt !important; }
+            .report-table td:first-child, .report-table th:first-child { width: 27% !important; font-size: 7pt !important; }
+            .report-table th:nth-child(4), .report-table td:nth-child(4),
+            .report-table th:nth-child(5), .report-table td:nth-child(5),
+            .report-table th:nth-child(6), .report-table td:nth-child(6) { width: 7.5% !important; }
+            .report-header-box { padding-bottom: 1mm !important; }
+            .report-meta-bar { padding: 3px 8px !important; font-size: 8.5pt !important; }
         }
     </style>
 </head>
@@ -796,9 +803,9 @@
                     var rows = page.querySelectorAll('.report-table tbody tr').length;
                     var font = '9pt', pad = '3px';
                     if (rows > 40) { font = '7pt'; pad = '1px'; }
-                    else if (rows > 34) { font = '6.8pt'; pad = '1px'; }
-                    else if (rows > 28) { font = '7.2pt'; pad = '1px'; }
-                    else if (rows > 22) { font = '7.6pt'; pad = '1.2px'; }
+                    else if (rows > 34) { font = '6.2pt'; pad = '0.5px'; }
+                    else if (rows > 28) { font = '6.6pt'; pad = '0.5px'; }
+                    else if (rows > 22) { font = '7pt'; pad = '0.8px'; }
                     page.style.setProperty('--report-font', font);
                     page.style.setProperty('--report-cell-pad', pad);
                 });
