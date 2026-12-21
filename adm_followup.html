@@ -297,6 +297,15 @@
                 break-after: page !important;
                 display: block !important;
             }
+            .report-single-page.student-one-page {
+                height: 284mm !important;
+                max-height: 284mm !important;
+                overflow: hidden !important;
+                display: flex !important;
+                flex-direction: column !important;
+            }
+            .student-one-page .footer-table { margin-top: auto !important; }
+            .student-one-page .chart-wrap { height: 135px !important; }
             .report-single-page:last-of-type {
                 page-break-after: avoid !important;
                 break-after: avoid !important;
@@ -329,6 +338,14 @@
                 <span style="font-size: 12.5px; color: #64748b; font-weight: bold;">
                     يظهر في جدول الأخطاء الجداول التي بها أخطاء فقط، وأي جدول يتجاوز هذا العدد يُسجل ضمن نقاط الضعف.
                 </span>
+                <div class="form-group" style="max-width: 200px;">
+                    <label>الحد الأدنى للمحاولات في تقرير الجدول:</label>
+                    <input type="number" id="tableMinAttemptsInput" min="1" max="200" value="10" onchange="saveTableFollowupLimits()">
+                </div>
+                <div class="form-group" style="max-width: 200px;">
+                    <label>الحد الأدنى لنسبة الخطأ (%):</label>
+                    <input type="number" id="tableMinErrorRateInput" min="1" max="100" value="30" onchange="saveTableFollowupLimits()">
+                </div>
             </div>
         </div>
 
@@ -350,7 +367,12 @@
                         <option value="week" selected>أسبوع (الافتراضي)</option>
                         <option value="month">شهر</option>
                         <option value="day">يوم</option>
+                        <option value="all">كل المرات</option>
                     </select>
+                </div>
+                <div class="form-group">
+                    <label>تاريخ التقرير:</label>
+                    <input type="date" id="studentReportDate">
                 </div>
             </div>
 
@@ -408,7 +430,12 @@
                         <option value="week" selected>أسبوع (الافتراضي)</option>
                         <option value="month">شهر</option>
                         <option value="day">يوم</option>
+                        <option value="all">كل المرات</option>
                     </select>
+                </div>
+                <div class="form-group">
+                    <label>تاريخ التقرير:</label>
+                    <input type="date" id="tableReportDate">
                 </div>
 
                 <div class="form-group">
@@ -456,6 +483,8 @@
         let selectedStudentCprsSet = new Set();
         let selectedTablesSet = new Set([2]);
         let weaknessThreshold = 5;
+        let tableMinAttempts = parseInt(localStorage.getItem('table_min_attempts'), 10) || 10;
+        let tableMinErrorRate = parseInt(localStorage.getItem('table_min_error_rate'), 10) || 30;
         let activeCharts = [];
 
         let cloudSettings = {
@@ -506,6 +535,10 @@
         }
 
         document.addEventListener('DOMContentLoaded', async () => {
+            const todayStr = new Date().toLocaleDateString('en-CA');
+            ['studentReportDate','tableReportDate'].forEach(id => { const el = document.getElementById(id); if (el) el.value = todayStr; });
+            const ma = document.getElementById('tableMinAttemptsInput'); if (ma) ma.value = tableMinAttempts;
+            const mr = document.getElementById('tableMinErrorRateInput'); if (mr) mr.value = tableMinErrorRate;
             initRoleUI();
             renderTablesPicker();
             await fetchCloudSettings();
@@ -575,6 +608,15 @@
             } catch (err) {
                 console.error('خطأ في حفظ حد الضعف سحابياً:', err);
             }
+        }
+
+        function saveTableFollowupLimits() {
+            tableMinAttempts = Math.max(1, parseInt(document.getElementById('tableMinAttemptsInput').value, 10) || 10);
+            tableMinErrorRate = Math.min(100, Math.max(1, parseInt(document.getElementById('tableMinErrorRateInput').value, 10) || 30));
+            document.getElementById('tableMinAttemptsInput').value = tableMinAttempts;
+            document.getElementById('tableMinErrorRateInput').value = tableMinErrorRate;
+            localStorage.setItem('table_min_attempts', tableMinAttempts);
+            localStorage.setItem('table_min_error_rate', tableMinErrorRate);
         }
 
         async function fetchCloudData() {
@@ -750,20 +792,31 @@
             return (found && found.teacher_name) ? found.teacher_name : 'غير مسند';
         }
 
-        function getPeriodStartDate(period) {
-            const now = new Date();
-            const start = new Date(now);
+        function getPeriodRange(period, dateStr) {
+            if (period === 'all') return { start: null, end: null };
+            const base = dateStr ? new Date(dateStr + 'T00:00:00') : new Date();
+            const start = new Date(base); start.setHours(0,0,0,0);
+            const end = new Date(start);
             if (period === 'day') {
-                start.setHours(0, 0, 0, 0);
+                end.setDate(end.getDate() + 1);
             } else if (period === 'month') {
                 start.setDate(1);
-                start.setHours(0, 0, 0, 0);
+                end.setTime(start.getTime()); end.setMonth(end.getMonth() + 1);
             } else {
-                const dayOfWeek = now.getDay();
-                start.setDate(now.getDate() - dayOfWeek);
-                start.setHours(0, 0, 0, 0);
+                start.setDate(start.getDate() - start.getDay());
+                end.setTime(start.getTime()); end.setDate(end.getDate() + 7);
             }
-            return start;
+            return { start, end };
+        }
+
+        function inPeriodRange(row, range) {
+            if (!range.start) return true;
+            const dt = getRecordDate(row);
+            return !!dt && dt >= range.start && dt < range.end;
+        }
+
+        function periodLabelOf(period) {
+            return period === 'day' ? 'يوم' : (period === 'month' ? 'شهر' : (period === 'all' ? 'كل المرات' : 'أسبوع'));
         }
 
         function getRecordDate(row) {
@@ -778,68 +831,37 @@
         }
 
         function buildChartSeriesByPeriod(sessions, period) {
-            if (!sessions || sessions.length === 0) {
-                return { labels: [], data: [], titleSuffix: '' };
-            }
-
-            if (period === 'day') {
-                return {
-                    labels: sessions.map((s, i) => `جلسة ${i + 1} (${s.game_key || ''})`),
-                    data: sessions.map(s => Math.round(getSessionErrorRate(s))),
-                    titleSuffix: 'الجلسات'
-                };
-            }
-
-            if (period === 'week') {
-                const dayBuckets = new Map();
-                sessions.forEach(s => {
-                    const dt = getRecordDate(s) || new Date();
-                    const y = dt.getFullYear();
-                    const m = String(dt.getMonth() + 1).padStart(2, '0');
-                    const d = String(dt.getDate()).padStart(2, '0');
-                    const dayKey = `${y}-${m}-${d}`;
-                    const labelStr = dt.toLocaleDateString('ar-BH', { weekday: 'short', month: 'numeric', day: 'numeric' });
-                    if (!dayBuckets.has(dayKey)) {
-                        dayBuckets.set(dayKey, { label: labelStr, sum: 0, count: 0 });
-                    }
-                    const b = dayBuckets.get(dayKey);
-                    b.sum += getSessionErrorRate(s);
-                    b.count += 1;
-                });
-
-                const sortedDays = Array.from(dayBuckets.entries())
-                    .sort((a, b) => a[0].localeCompare(b[0]))
-                    .slice(-7);
-
-                return {
-                    labels: sortedDays.map(([, b]) => b.label),
-                    data: sortedDays.map(([, b]) => Math.round(b.sum / b.count)),
-                    titleSuffix: 'متوسط اليوم (حتى 7 أيام)'
-                };
-            }
-
-            const weekBuckets = new Map();
-            sessions.forEach(s => {
-                const dt = getRecordDate(s) || new Date();
-                const dayOfMonth = dt.getDate();
-                const weekNum = Math.min(5, Math.ceil(dayOfMonth / 7));
-                const weekKey = `W${weekNum}`;
-                if (!weekBuckets.has(weekKey)) {
-                    weekBuckets.set(weekKey, { label: `الأسبوع ${weekNum}`, sum: 0, count: 0 });
-                }
-                const b = weekBuckets.get(weekKey);
-                b.sum += getSessionErrorRate(s);
-                b.count += 1;
-            });
-
-            const sortedWeeks = Array.from(weekBuckets.entries())
-                .sort((a, b) => a[0].localeCompare(b[0]));
-
-            return {
-                labels: sortedWeeks.map(([, b]) => b.label),
-                data: sortedWeeks.map(([, b]) => Math.round(b.sum / b.count)),
-                titleSuffix: 'متوسط كل أسبوع'
+            if (!sessions || sessions.length === 0) return { labels: [], data: [], details: [], titleSuffix: '' };
+            const agg = (list) => {
+                let wrong = 0, total = 0;
+                list.forEach(x => { wrong += parseInt(x.wrong_count,10)||0; total += parseInt(x.total_questions,10)||((parseInt(x.correct_count,10)||0)+(parseInt(x.wrong_count,10)||0)); });
+                return { wrong, total, rate: total > 0 ? Math.round(wrong/total*100) : 0 };
             };
+            if (period === 'day') {
+                const details = sessions.map(x => agg([x]));
+                return { labels: sessions.map((x,i)=>`جلسة ${i+1}`), data: details.map(d=>d.rate), details, titleSuffix: 'نسبة الأخطاء لكل جلسة (%)' };
+            }
+            const buckets = new Map();
+            sessions.forEach(x => {
+                const dt = getRecordDate(x); if (!dt) return;
+                let key, label;
+                if (period === 'week') {
+                    key = dt.toDateString();
+                    label = dt.toLocaleDateString('ar-BH', { weekday:'short', month:'numeric', day:'numeric' });
+                } else if (period === 'month') {
+                    const w = Math.min(5, Math.ceil(dt.getDate()/7));
+                    key = 'W'+w; label = `الأسبوع ${w}`;
+                } else {
+                    key = dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0');
+                    label = dt.toLocaleDateString('ar-BH', { month:'long', year:'numeric' });
+                }
+                if (!buckets.has(key)) buckets.set(key, { label, list: [], sort: dt.getTime() });
+                buckets.get(key).list.push(x);
+            });
+            const arr = Array.from(buckets.values()).sort((a,b)=>a.sort-b.sort);
+            const details = arr.map(b => agg(b.list));
+            const suffix = period === 'week' ? 'نسبة الأخطاء لكل يوم (%)' : (period === 'month' ? 'نسبة الأخطاء لكل أسبوع (%)' : 'نسبة الأخطاء لكل شهر (%)');
+            return { labels: arr.map(b=>b.label), data: details.map(d=>d.rate), details, titleSuffix: suffix };
         }
 
         function matchesStudentRecord(row, cprStr, nameStr) {
@@ -892,7 +914,7 @@
             if (btn) btn.disabled = true;
 
             const period = document.getElementById('sessionPeriodSelect').value;
-            const startDate = getPeriodStartDate(period);
+            const range = getPeriodRange(period, document.getElementById('studentReportDate').value);
             const onlyActiveStudents = document.getElementById('optOnlyActiveStudents').checked;
             const showTeacher = document.getElementById('optShowTeacher').checked;
             const showDate = document.getElementById('optShowDate').checked;
@@ -937,21 +959,15 @@
                     inFilter: lookupKeys.length > 0 && lookupKeys.length <= 250 ? { column: 'cpr', values: lookupKeys } : null
                 });
 
-                const sessionsData = (rawSessions || []).filter(s => {
-                    const dt = getRecordDate(s);
-                    return !dt || dt >= startDate;
-                }).sort((a, b) => {
+                const sessionsData = (rawSessions || []).filter(s => inPeriodRange(s, range)).sort((a, b) => {
                     const da = getRecordDate(a)?.getTime() || 0;
                     const db = getRecordDate(b)?.getTime() || 0;
                     return da - db;
                 });
 
-                const statsData = (rawStats || []).filter(x => {
-                    const dt = getRecordDate(x);
-                    return !dt || dt >= startDate;
-                });
+                const statsData = (rawStats || []).filter(x => inPeriodRange(x, range));
 
-                const periodLabel = period === 'day' ? 'يوم' : (period === 'month' ? 'شهر' : 'أسبوع');
+                const periodLabel = periodLabelOf(period);
                 const exportDateStr = new Date().toLocaleDateString('ar-BH');
 
                 const preparedReports = targetStudents.map(st => {
@@ -1007,9 +1023,9 @@
                 preparedReports.forEach((rep, idx) => {
                     const { student: st, clsStr, teacherName, errorTablesOnly, weakTables, chartSeries } = rep;
                     const chartId = `studentChart_${idx}_${Date.now()}`;
-                    chartConfigs.push({ chartId, labels: chartSeries.labels, data: chartSeries.data });
+                    chartConfigs.push({ chartId, labels: chartSeries.labels, data: chartSeries.data, details: chartSeries.details });
 
-                    html += `<div class="report-single-page">`;
+                    html += `<div class="report-single-page student-one-page">`;
                     html += buildHeaderHtml(`تقرير متابعة الطالب (${periodLabel})`);
                     html += `
                         <div class="report-meta-bar">
@@ -1086,7 +1102,7 @@
                         data: {
                             labels: cfg.labels,
                             datasets: [{
-                                label: 'متوسط نسبة الأخطاء (%)',
+                                label: 'نسبة الأخطاء (%)',
                                 data: cfg.data,
                                 borderColor: '#d81b60',
                                 backgroundColor: 'rgba(216, 27, 96, 0.15)',
@@ -1099,7 +1115,7 @@
                         options: {
                             responsive: true,
                             maintainAspectRatio: false,
-                            plugins: { legend: { display: false } },
+                            plugins: { legend: { display: false }, tooltip: { callbacks: { label: (ctx) => { const d = (cfg.details||[])[ctx.dataIndex] || {wrong:0,total:0}; return ` نسبة الخطأ: ${ctx.parsed.y}% (${d.wrong} من ${d.total})`; } } } },
                             scales: {
                                 y: {
                                     beginAtZero: true,
@@ -1164,7 +1180,7 @@
 
             const period = document.getElementById('tableFollowupPeriodSelect').value;
             const displayMode = document.getElementById('tableDisplayModeSelect').value;
-            const startDate = getPeriodStartDate(period);
+            const range = getPeriodRange(period, document.getElementById('tableReportDate').value);
             const showTeacher = document.getElementById('tblOptShowTeacher').checked;
             const showDate = document.getElementById('tblOptShowDate').checked;
 
@@ -1181,12 +1197,9 @@
                     container.innerHTML = `<div style="text-align:center; padding:20px; font-weight:bold;">جاري استيراد نتائج الجداول بهدوء (${doneCount} من ${totalCount})...</div>`;
                 });
 
-                const rows = (statsData || []).filter(r => {
-                    const dt = getRecordDate(r);
-                    return !dt || dt >= startDate;
-                });
+                const rows = (statsData || []).filter(r => inPeriodRange(r, range));
 
-                const periodLabel = period === 'day' ? 'يوم' : (period === 'month' ? 'شهر' : 'أسبوع');
+                const periodLabel = periodLabelOf(period);
                 const exportDateStr = new Date().toLocaleDateString('ar-BH');
                 let html = '';
 
@@ -1208,19 +1221,22 @@
                             }
                         });
 
+                        const attempts = sumErrs + sumCorrect;
                         const studentRecord = {
                             name: st.name,
                             cls: clsStr,
                             teacher: getTeacherNameForSection(clsStr),
                             errs: sumErrs,
-                            correct: sumCorrect
+                            correct: sumCorrect,
+                            attempts,
+                            rate: attempts > 0 ? Math.round(sumErrs / attempts * 100) : 0
                         };
 
-                        if (sumErrs > weaknessThreshold) {
+                        if (attempts >= tableMinAttempts && studentRecord.rate >= tableMinErrorRate) {
                             weakList.push(studentRecord);
                         }
 
-                        if (sumErrs === 0) {
+                        if (sumErrs === 0 && sumCorrect > 0) {
                             zeroErrorsList.push(studentRecord);
                         }
                     });
@@ -1231,7 +1247,7 @@
                         return (a.name || '').localeCompare(b.name || '', 'ar');
                     };
 
-                    weakList.sort(sortByClassAndName);
+                    weakList.sort((a,b) => b.rate - a.rate || b.errs - a.errs || sortByClassAndName(a,b));
                     zeroErrorsList.sort(sortByClassAndName);
 
                     html += `<div class="report-single-page">`;
@@ -1239,7 +1255,7 @@
                     html += `
                         <div class="report-meta-bar">
                             <span>🔢 رقم الجدول: <b>جدول (${tblNum})</b></span>
-                            <span>⚠️ حد الضعف: <b>أكبر من ${weaknessThreshold} أخطاء</b></span>
+                            <span>⚠️ حد المعاناة: <b>${tableMinAttempts} محاولات فأكثر ونسبة خطأ ${tableMinErrorRate}% فأكثر</b></span>
                             <span>✅ بلا أخطاء (0): <b>${zeroErrorsList.length} طالب</b></span>
                             ${showDate ? `<span>📅 تاريخ التصدير: <b>${exportDateStr}</b></span>` : ''}
                         </div>
@@ -1247,9 +1263,9 @@
 
                     if (displayMode === 'all' || displayMode === 'weak') {
                         html += `<div class="sub-box">`;
-                        html += `<h3>⚠️ طلاب نقاط الضعف في جدول (${tblNum}) — أكثر من ${weaknessThreshold} أخطاء</h3>`;
+                        html += `<h3>⚠️ الطلاب الذين يعانون في جدول (${tblNum})</h3>`;
                         if (weakList.length === 0) {
-                            html += `<p style="text-align:center; color:#64748b; padding:10px; font-size:9pt;">لا يوجد طلاب متجاوزون لحد الضعف في جدول (${tblNum}) خلال هذه المدة.</p>`;
+                            html += `<p style="text-align:center; color:#64748b; padding:10px; font-size:9pt;">لا يوجد طلاب مستوفون لحد المعاناة في جدول (${tblNum}) خلال هذه المدة.</p>`;
                         } else {
                             html += `
                                 <div class="table-container">
@@ -1261,6 +1277,8 @@
                                                 <th>الصف</th>
                                                 ${showTeacher ? `<th>المعلم</th>` : ''}
                                                 <th>عدد الأخطاء</th>
+                                                <th>المحاولات</th>
+                                                <th>نسبة الخطأ</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1271,6 +1289,8 @@
                                                     <td>${item.cls}</td>
                                                     ${showTeacher ? `<td>${item.teacher}</td>` : ''}
                                                     <td style="color:#b91c1c; font-weight:900;">${item.errs}</td>
+                                                    <td>${item.attempts}</td>
+                                                    <td style="color:#b91c1c; font-weight:900;">${item.rate}%</td>
                                                 </tr>
                                             `).join('')}
                                         </tbody>
