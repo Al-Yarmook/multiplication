@@ -6,6 +6,8 @@
     <title>منصة فرسان جدول الضرب - تقارير الأداء</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="config.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
     <style>
@@ -172,8 +174,8 @@
 
             .report-single-page {
                 box-sizing: border-box;
-                height: 238mm;
-                max-height: 238mm;
+                height: 232mm;
+                max-height: 232mm;
                 overflow: hidden;
                 display: flex !important;
                 flex-direction: column;
@@ -186,9 +188,9 @@
                 break-inside: avoid !important;
             }
             /* فاصل صفحة بين التقارير فقط، حتى لا تظهر صفحة فارغة بعد الأخير */
-            .report-single-page:not(:last-child) {
-                page-break-after: always !important;
-                break-after: page !important;
+            .report-single-page:not(:first-child) {
+                page-break-before: always !important;
+                break-before: page !important;
             }
 
             /* جسم التقرير يتمدد ليملأ الورقة، والتذييل ثابت أسفل الجدول */
@@ -333,7 +335,8 @@
                 <h2 style="border:none; margin:0; padding:0;">خيارات التصدير 📄</h2>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     <button class="btn btn-green" onclick="exportToExcel()">📊 تصدير إلى Excel</button>
-                    <button class="btn btn-dark" onclick="window.print()">🖨️ طباعة / حفظ PDF</button>
+                    <button class="btn btn-dark" onclick="window.print()">🖨️ طباعة</button>
+                    <button class="btn" id="btnExportPdf" onclick="exportReportsPdf()">📄 حفظ PDF بدون رابط</button>
                 </div>
             </div>
 
@@ -813,6 +816,30 @@
             } catch (err) {
                 console.error(err);
                 container.innerHTML = `<p style="color:red; text-align:center;">حدث خطأ أثناء جلب بيانات التقارير.</p>`;
+            }
+        }
+
+        async function exportReportsPdf() {
+            const pages = document.querySelectorAll('#reportPreviewContent .report-single-page');
+            if (!pages.length) { alert('⚠️ ولّد التقارير أولاً.'); return; }
+            const btn = document.getElementById('btnExportPdf');
+            if (btn) { btn.disabled = true; btn.textContent = 'جاري تجهيز PDF...'; }
+            try {
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+                for (let i = 0; i < pages.length; i++) {
+                    const canvas = await html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+                    const img = canvas.toDataURL('image/jpeg', 0.95);
+                    const w = 210, h = Math.min(297, canvas.height * w / canvas.width);
+                    if (i > 0) pdf.addPage();
+                    pdf.addImage(img, 'JPEG', 0, 0, w, h);
+                }
+                pdf.save('تقارير-فرسان-جدول-الضرب.pdf');
+            } catch (e) {
+                console.error(e);
+                alert('⚠️ حدث خطأ أثناء تجهيز ملف PDF.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '📄 حفظ PDF بدون رابط'; }
             }
         }
 
