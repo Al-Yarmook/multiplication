@@ -336,7 +336,7 @@
                 <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                     <button class="btn btn-green" onclick="exportToExcel()">📊 تصدير إلى Excel</button>
                     <button class="btn btn-dark" onclick="window.print()">🖨️ طباعة</button>
-                    <button class="btn" id="btnExportPdf" onclick="exportReportsPdf()">📄 حفظ PDF بدون رابط</button>
+                    <button class="btn" id="btnExportPdf" onclick="exportReportsPdf()">📄 حفظ PDF</button>
                 </div>
             </div>
 
@@ -834,6 +834,12 @@
                     clone.style.cssText = 'width:794px;max-width:794px;height:auto;max-height:none;overflow:visible;margin:0;padding:18px 14px;box-sizing:border-box;background:#fff;';
                     clone.querySelectorAll('.table-container').forEach(el => { el.style.overflow = 'visible'; });
                     clone.querySelectorAll('.report-table').forEach(el => { el.style.minWidth = '0'; el.style.width = '100%'; });
+                    clone.querySelectorAll('.footer-editable-cell').forEach(el => {
+                        const div = document.createElement('div');
+                        div.innerHTML = String(el.value || el.textContent || '').replace(/\n/g, '<br>');
+                        div.style.cssText = "font-family:'Cairo';font-weight:bold;font-size:11px;line-height:1.35;text-align:center;color:#334155;white-space:normal;word-break:break-word;";
+                        el.replaceWith(div);
+                    });
                     wrap.appendChild(clone);
                     document.body.appendChild(wrap);
                     let canvas;
@@ -852,7 +858,7 @@
                 console.error(e);
                 alert('⚠️ حدث خطأ أثناء تجهيز ملف PDF.');
             } finally {
-                if (btn) { btn.disabled = false; btn.textContent = '📄 حفظ PDF بدون رابط'; }
+                if (btn) { btn.disabled = false; btn.textContent = '📄 حفظ PDF'; }
             }
         }
 
