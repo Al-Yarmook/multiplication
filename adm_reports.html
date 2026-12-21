@@ -828,7 +828,20 @@
                 const { jsPDF } = window.jspdf;
                 const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
                 for (let i = 0; i < pages.length; i++) {
-                    const canvas = await html2canvas(pages[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+                    const wrap = document.createElement('div');
+                    wrap.style.cssText = 'position:absolute;left:-9999px;top:0;width:794px;background:#fff;';
+                    const clone = pages[i].cloneNode(true);
+                    clone.style.cssText = 'width:794px;max-width:794px;height:auto;max-height:none;overflow:visible;margin:0;padding:18px 14px;box-sizing:border-box;background:#fff;';
+                    clone.querySelectorAll('.table-container').forEach(el => { el.style.overflow = 'visible'; });
+                    clone.querySelectorAll('.report-table').forEach(el => { el.style.minWidth = '0'; el.style.width = '100%'; });
+                    wrap.appendChild(clone);
+                    document.body.appendChild(wrap);
+                    let canvas;
+                    try {
+                        canvas = await html2canvas(clone, { scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 794, scrollX: 0, scrollY: 0 });
+                    } finally {
+                        wrap.remove();
+                    }
                     const img = canvas.toDataURL('image/jpeg', 0.95);
                     const w = 210, h = Math.min(297, canvas.height * w / canvas.width);
                     if (i > 0) pdf.addPage();
