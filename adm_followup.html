@@ -295,13 +295,13 @@
                 width: 100% !important;
                 page-break-inside: avoid !important;
                 break-inside: avoid !important;
-                page-break-after: always !important;
-                break-after: page !important;
+                page-break-after: auto !important;
+                break-after: auto !important;
                 display: block !important;
             }
             .report-single-page.student-one-page {
-                height: 238mm !important;
-                max-height: 238mm !important;
+                height: 232mm !important;
+                max-height: 232mm !important;
                 overflow: hidden !important;
                 display: flex !important;
                 flex-direction: column !important;
@@ -321,10 +321,9 @@
             .report-single-page.table-report-page:not(:first-of-type) { page-break-before: always !important; break-before: page !important; }
             .table-report-page .sub-box { page-break-inside: auto !important; }
             .table-report-page .report-table tr { page-break-inside: avoid !important; }
-            .report-single-page:last-of-type {
-                page-break-after: avoid !important;
-                break-after: avoid !important;
-                margin-bottom: 0 !important;
+            .report-single-page:not(:first-of-type) {
+                page-break-before: always !important;
+                break-before: page !important;
             }
         }
     </style>
