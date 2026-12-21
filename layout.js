@@ -30,11 +30,11 @@
         '.site-header p { color: #64748b; font-size: 12px; margin: 0; }',
         '.site-footer {',
         '    margin: 0;',
-        '    position: fixed; bottom: 0; left: 0; width: 100%;',
+        '    position: fixed !important; bottom: 0 !important; left: 0; right: 0; width: 100%;',
         '    text-align: center; padding: 12px; font-size: 13px;',
-        '    color: #475569; border-top: 1px solid #e2e8f0;',
-        '    background: #ffffff; font-weight: bold; z-index: 1000;',
-        '    box-shadow: 0 -2px 10px rgba(0,0,0,0.03);',
+        '    color: #ffffff; border-top: 3px solid var(--primary-hover, #ad1457);',
+        '    background: var(--primary, #d81b60); font-weight: bold; z-index: 9999;',
+        '    box-shadow: 0 -2px 10px rgba(216,27,96,0.35);',
         "    font-family: 'Cairo', sans-serif;",
         '}'
     ].join('\n');
