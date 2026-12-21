@@ -172,8 +172,8 @@
 
             .report-single-page {
                 box-sizing: border-box;
-                height: 284mm;
-                max-height: 284mm;
+                height: 255mm;
+                max-height: 255mm;
                 overflow: hidden;
                 display: flex !important;
                 flex-direction: column;
@@ -796,9 +796,9 @@
                     var rows = page.querySelectorAll('.report-table tbody tr').length;
                     var font = '9pt', pad = '3px';
                     if (rows > 40) { font = '7pt'; pad = '1px'; }
-                    else if (rows > 34) { font = '7.5pt'; pad = '1.5px'; }
-                    else if (rows > 28) { font = '8pt'; pad = '2px'; }
-                    else if (rows > 22) { font = '8.5pt'; pad = '2.5px'; }
+                    else if (rows > 34) { font = '6.8pt'; pad = '1px'; }
+                    else if (rows > 28) { font = '7.2pt'; pad = '1px'; }
+                    else if (rows > 22) { font = '7.6pt'; pad = '1.2px'; }
                     page.style.setProperty('--report-font', font);
                     page.style.setProperty('--report-cell-pad', pad);
                 });
