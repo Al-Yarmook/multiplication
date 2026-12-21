@@ -274,7 +274,6 @@
         .footer-editable-cell { width: 100%; min-height: 35px; background: transparent; border: none; text-align: center; font-family: 'Cairo'; font-weight: bold; resize: none; outline: none; line-height: 1.15; color: #334155; }
 
         .hidden { display: none !important; }
-        footer.author-footer { text-align: center; padding: 15px; color: #64748b; font-weight: bold; margin-top: 20px; }
 
         @media print {
             @page { size: A4 portrait; margin: 6mm; }
@@ -307,6 +306,10 @@
     </style>
 </head>
 <body>
+    <!-- الرأس والتذييل الموحدان (يتم إنشاؤهما عبر layout.js) -->
+    <div id="site-header"></div>
+    <script src="layout.js"></script>
+
 
     <div class="container">
         <header>
@@ -435,10 +438,6 @@
             </div>
         </div>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <script src="navbar.js"></script>
 

@@ -32,10 +32,13 @@
         table { width: 100%; border-collapse: collapse; margin-top: 15px; }
         th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: center; font-size: 13px; }
         th { background: var(--primary); color: white; }
-        footer.author-footer { text-align: center; padding: 15px; color: #64748b; font-weight: bold; margin-top: 20px; }
     </style>
 </head>
 <body>
+    <!-- الرأس والتذييل الموحدان (يتم إنشاؤهما عبر layout.js) -->
+    <div id="site-header"></div>
+    <script src="layout.js"></script>
+
 
     <div class="container">
         <header>
@@ -85,10 +88,6 @@
             </table>
         </div>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <script src="navbar.js"></script>
     <script>

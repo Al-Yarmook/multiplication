@@ -30,10 +30,13 @@
         label { display: block; margin-bottom: 5px; font-weight: 600; color: #333; }
         input { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; font-family: 'Cairo'; }
         .hidden { display: none !important; }
-        footer.author-footer { text-align: center; padding: 15px; color: #64748b; font-weight: bold; margin-top: 20px; }
     </style>
 </head>
 <body>
+    <!-- الرأس والتذييل الموحدان (يتم إنشاؤهما عبر layout.js) -->
+    <div id="site-header"></div>
+    <script src="layout.js"></script>
+
 
     <div class="container">
         <header>
@@ -73,10 +76,6 @@
             <button class="btn" onclick="updateProfile()">تحديث ومزامنة البيانات مع السحابة 🚀</button>
         </div>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <!-- استدعاء ملف القائمة الموحدة -->
     <script src="navbar.js"></script>

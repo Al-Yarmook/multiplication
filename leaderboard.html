@@ -180,30 +180,15 @@
         .back-link { display: inline-block; color: var(--primary); text-decoration: none; font-weight: bold; font-size: 15px; }
         .back-link:hover { text-decoration: underline; }
 
-        footer.author-footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            width: 100%;
-            text-align: center;
-            padding: 12px;
-            font-size: 13px;
-            color: #475569;
-            border-top: 1px solid #e2e8f0;
-            background: #ffffff;
-            font-weight: bold;
-            z-index: 1000;
-            box-shadow: 0 -2px 10px rgba(0,0,0,0.03);
-        }
 
         .hidden { display: none !important; }
     </style>
 </head>
 <body>
+    <!-- الرأس والتذييل الموحدان (يتم إنشاؤهما عبر layout.js) -->
+    <div id="site-header"></div>
+    <script src="layout.js"></script>
 
-    <header onclick="window.location.href='index.html'" title="العودة للرئيسية">
-        <h1>🏆 منصة فرسان جدول الضرب - لوحة الفرسان 🏠</h1>
-    </header>
 
     <div class="container">
         
@@ -314,10 +299,6 @@
             <a href="index.html" class="back-link">← العودة للرئيسية</a>
         </div>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <script>
         const rankNames = ["المركز الأول", "المركز الثاني", "المركز الثالث", "المركز الرابع", "المركز الخامس", "المركز السادس", "المركز السابع", "المركز الثامن", "المركز التاسع", "المركز العاشر"];

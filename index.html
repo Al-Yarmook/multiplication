@@ -31,20 +31,6 @@
         
         .container { max-width: 950px; width: 100%; text-align: center; margin: auto; }
         
-        header { 
-            position: fixed; 
-            top: 0; 
-            left: 0; 
-            width: 100%; 
-            background: #ffffff; 
-            padding: 15px 20px; 
-            box-shadow: 0 4px 15px rgba(0,0,0,0.08); 
-            border-bottom: 5px solid var(--primary); 
-            z-index: 1000; 
-            text-align: center;
-        }
-        header h1 { color: var(--primary); font-size: 22px; font-weight: 900; margin-bottom: 2px; }
-        header p { color: #64748b; font-size: 12px; margin: 0; }
 
         .student-greeting { 
             background: #fce4ec; 
@@ -257,21 +243,6 @@
         .no-weak-badge { background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 4px 12px; border-radius: 6px; font-size: 9pt; font-weight: bold; }
         .chart-wrap { position: relative; height: 170px; width: 100%; }
 
-        footer.author-footer {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            width: 100%;
-            text-align: center;
-            padding: 12px;
-            font-size: 13px;
-            color: #475569;
-            border-top: 1px solid #e2e8f0;
-            background: #ffffff;
-            font-weight: bold;
-            z-index: 1000;
-            box-shadow: 0 -2px 10px rgba(0,0,0,0.03);
-        }
 
         .hidden { display: none !important; }
 
@@ -285,10 +256,9 @@
 </head>
 <body>
 
-    <header>
-        <h1>⚔️ منصة فرسان جدول الضرب</h1>
-        <p id="headerSubtext">مرحباً بك! اختر وجهتك أو نوع الدخول للمتابعة:</p>
-    </header>
+    <!-- الرأس الموحد (يتم إنشاؤه عبر layout.js) -->
+    <div id="site-header" data-subtitle="مرحباً بك! اختر وجهتك أو نوع الدخول للمتابعة:"></div>
+    <script src="layout.js"></script>
 
     <div class="container">
         <div id="greetingBox" class="student-greeting hidden">
@@ -428,10 +398,6 @@
             </div>
         </div>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <script>
         let studentData = null;

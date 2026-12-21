@@ -162,37 +162,52 @@
         .footer-editable-cell { width: 100%; min-height: 35px; background: transparent; border: none; text-align: center; font-family: 'Cairo'; font-weight: bold; resize: none; outline: none; line-height: 1.15; color: #334155; }
 
         .hidden { display: none !important; }
-        footer.author-footer { text-align: center; padding: 15px; color: #64748b; font-weight: bold; margin-top: 20px; }
 
-        /* إعدادات الطباعة الحكيمة والنهائية لمنع الصفحات الفارغة وضمان صفحة واحدة لكل شعبة */
+        /* إعدادات الطباعة: تقرير كل شعبة في ورقة A4 واحدة، الجدول يملأ الورقة طولاً وعرضاً والتذييل أسفله في نفس الصفحة */
         @media print {
             @page { size: A4 portrait; margin: 6mm; }
             body { background: white !important; padding: 0 !important; margin: 0 !important; width: 100% !important; }
             header, .section-card:not(#reportOutputCard), .btn-row, .nav-tabs, footer.author-footer, #reportHeaderTitleCard, #admin-nav-container, nav { display: none !important; }
-            .container { max-width: 100% !important; padding: 0 !important; margin: 0 !important; width: 100% !important; }
-            .report-preview-area { box-shadow: none !important; padding: 0 !important; margin: 0 !important; border: none !important; background: transparent !important; }
-            
-            .report-single-page { 
+            .container, #reportOutputCard, .report-preview-area { max-width: 100% !important; width: 100% !important; padding: 0 !important; margin: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; overflow: visible !important; }
+
+            .report-single-page {
+                box-sizing: border-box;
+                height: 284mm;
+                max-height: 284mm;
+                overflow: hidden;
+                display: flex !important;
+                flex-direction: column;
                 margin: 0 !important;
-                padding: 4mm 2mm !important;
+                padding: 2mm 1mm !important;
                 border: none !important;
                 border-radius: 0 !important;
                 width: 100% !important;
                 page-break-inside: avoid !important;
                 break-inside: avoid !important;
+            }
+            /* فاصل صفحة بين التقارير فقط، حتى لا تظهر صفحة فارغة بعد الأخير */
+            .report-single-page:not(:last-child) {
                 page-break-after: always !important;
                 break-after: page !important;
-                display: block !important;
             }
-            .report-single-page:last-of-type {
-                page-break-after: avoid !important;
-                break-after: avoid !important;
-                margin-bottom: 0 !important;
-            }
+
+            /* جسم التقرير يتمدد ليملأ الورقة، والتذييل ثابت أسفل الجدول */
+            .report-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+            .report-header-box { margin-bottom: 2mm; padding-bottom: 1.5mm; }
+            .report-meta-bar { margin-bottom: 2mm; }
+            .table-container { flex: 1 1 auto; min-height: 0; margin-bottom: 0; overflow: visible !important; }
+            .report-table { width: 100% !important; height: 100%; min-width: 0 !important; font-size: var(--report-font, 8.5pt); }
+            .report-table th, .report-table td { padding: var(--report-cell-pad, 2px) 4px; line-height: 1.15; vertical-align: middle; white-space: normal !important; word-break: break-word; }
+            .footer-table { flex: 0 0 auto; margin-top: 2mm; padding-top: 2mm; }
+            .footer-editable-cell { min-height: 28px; }
         }
     </style>
 </head>
 <body>
+    <!-- الرأس والتذييل الموحدان (يتم إنشاؤهما عبر layout.js) -->
+    <div id="site-header"></div>
+    <script src="layout.js"></script>
+
 
     <div class="container">
         <header>
@@ -318,10 +333,6 @@
             <div class="report-preview-area" id="reportPreviewContent"></div>
         </div>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <!-- استدعاء ملف القائمة الموحدة -->
     <script src="navbar.js"></script>
@@ -693,7 +704,7 @@
                     htmlContent += `<div class="report-single-page">`;
 
                     htmlContent += `
-                        <div>
+                        <div class="report-body">
                             <div class="report-header-box">
                                 <div class="report-header-right">${formattedHeaderRight}</div>
                                 <div class="report-header-center">
@@ -779,6 +790,18 @@
                 });
 
                 container.innerHTML = htmlContent;
+
+                // ضبط حجم خط الجدول وحشوة الخلايا حسب عدد الطلاب، ليناسب ورقة واحدة دائماً
+                container.querySelectorAll('.report-single-page').forEach(function (page) {
+                    var rows = page.querySelectorAll('.report-table tbody tr').length;
+                    var font = '9pt', pad = '3px';
+                    if (rows > 40) { font = '7pt'; pad = '1px'; }
+                    else if (rows > 34) { font = '7.5pt'; pad = '1.5px'; }
+                    else if (rows > 28) { font = '8pt'; pad = '2px'; }
+                    else if (rows > 22) { font = '8.5pt'; pad = '2.5px'; }
+                    page.style.setProperty('--report-font', font);
+                    page.style.setProperty('--report-cell-pad', pad);
+                });
 
             } catch (err) {
                 console.error(err);

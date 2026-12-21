@@ -32,18 +32,13 @@
         .btn-dark { background: #334155; margin-top: 10px; }
         .btn-dark:hover { background: #1e293b; }
 
-        footer.author-footer {
-            position: absolute;
-            bottom: 10px;
-            text-align: center;
-            width: 100%;
-            font-size: 13px;
-            color: #64748b;
-            font-weight: bold;
-        }
     </style>
 </head>
 <body>
+    <!-- الرأس والتذييل الموحدان (يتم إنشاؤهما عبر layout.js) -->
+    <div id="site-header"></div>
+    <script src="layout.js"></script>
+
 
     <div class="login-card">
         <h1> ⚔️ بوابة الفرسان ⚔️ </h1>
@@ -66,10 +61,6 @@
         <button class="btn" onclick="saveStudentAndProceed()">ابدأ التحدي  </button>
         <a href="index.html" class="btn btn-dark">الرئيسية 🏠</a>
     </div>
-
-    <footer class="author-footer">
-        إعداد أ. صادق القلعاوي | مدرسة اليرموك الابتدائية للبنين 🏫✨
-    </footer>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
